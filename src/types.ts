@@ -1,0 +1,160 @@
+export type HarnessName = "codex" | "claude-code" | "pi" | "hermes" | "cursor" | "opencode";
+
+export const ALL_HARNESSES: readonly HarnessName[] = [
+  "codex",
+  "claude-code",
+  "pi",
+  "hermes",
+  "cursor",
+  "opencode",
+] as const;
+
+export type SourceSpec = {
+  /** Short alias for referencing this source (defaults to repo name). */
+  alias?: string;
+  /** GitHub shorthand ("owner/repo"), git URL, or local directory path. */
+  repo: string;
+  /** Optional git branch, tag, or commit SHA. */
+  ref?: string;
+  /** Optional named profiles declared in the marketplace catalog. */
+  profiles?: string[];
+  /** Explicit plugin names to include (skills symlinked + optional native plugin install). */
+  plugins?: string[];
+  /** Explicit skill names or globs to include (defaults to all discovered skills when no profiles/plugins/skills filter is given). */
+  skills?: string[];
+  /** Skill names to exclude from this source. */
+  exclude?: string[];
+  /** Whether to also install matching Claude plugins via `claude plugin` for hooks/agents/commands/MCPs. */
+  claudePlugins?: string[] | boolean;
+  /** Optional machine profile tags that gate this source (always active when omitted). */
+  whenProfiles?: string[];
+};
+
+export type SksyncConfig = {
+  $schema?: string;
+  version: 1;
+  /** Harnesses to project into. */
+  harnesses: HarnessName[];
+  /** Active machine profiles (e.g., ["core", "work"]). */
+  profiles?: string[];
+  /** Ordered list of sources. Earlier entries win on skill name conflicts unless excluded. */
+  sources: SourceSpec[];
+  /** Global skill exclusions applied across all sources. */
+  exclude?: string[];
+  /** Whether to project unmanaged skills already in ~/.agents/skills into symlink-based harnesses (Claude/Cursor/OpenCode). Default: true. */
+  projectExternalSkills?: boolean;
+};
+
+export type MarketplaceProfile = {
+  description?: string;
+  plugins?: string[];
+  skills?: string[];
+  exclude?: string[];
+  claudePlugins?: string[];
+};
+
+export type DiscoveredSkill = {
+  name: string;
+  description: string;
+  /** Absolute path to the skill directory inside the repo store (or local checkout). */
+  dirPath: string;
+  /** Relative path inside the source repository. */
+  relPath: string;
+  /** Owning plugin name if bundled inside a plugin, otherwise null. */
+  plugin: string | null;
+  /** Line count of SKILL.md for hygiene checks. */
+  lineCount: number;
+};
+
+export type DiscoveredPlugin = {
+  name: string;
+  version?: string;
+  description?: string;
+  dirPath: string;
+  relPath: string;
+  skills: DiscoveredSkill[];
+  hasClaudeNative: boolean;
+  hasMcp: boolean;
+};
+
+export type DiscoveredRepo = {
+  marketplaceName: string | null;
+  rootPath: string;
+  plugins: DiscoveredPlugin[];
+  standaloneSkills: DiscoveredSkill[];
+  profiles: Record<string, MarketplaceProfile>;
+};
+
+export type ResolvedSkill = {
+  name: string;
+  description: string;
+  sourceAlias: string;
+  sourceRepo: string;
+  plugin: string | null;
+  targetDir: string;
+  lineCount: number;
+};
+
+export type ResolvedClaudePlugin = {
+  marketplaceName: string;
+  marketplaceSource: string;
+  pluginName: string;
+  skillNames: string[];
+};
+
+export type ConflictNotice = {
+  skillName: string;
+  winnerSource: string;
+  skippedSource: string;
+};
+
+export type ResolutionResult = {
+  skills: ResolvedSkill[];
+  claudePlugins: ResolvedClaudePlugin[];
+  conflicts: ConflictNotice[];
+  warnings: string[];
+};
+
+export type LockSourceEntry = {
+  repo: string;
+  url: string;
+  ref?: string;
+  commit: string;
+  localPath: string;
+  updatedAt: string;
+};
+
+export type SksyncLockfile = {
+  version: 1;
+  sources: Record<string, LockSourceEntry>;
+};
+
+export type ManagedLinkRecord = {
+  target: string;
+  sourceAlias: string;
+};
+
+export type SksyncState = {
+  version: 1;
+  /** Managed symlinks inside ~/.agents/skills */
+  canonicalLinks: Record<string, ManagedLinkRecord>;
+  /** Managed symlinks per harness (e.g. "claude-code" -> { skillName: targetPath }) */
+  harnessLinks: Record<string, Record<string, string>>;
+};
+
+export type DoctorSeverity = "error" | "warn" | "info";
+
+export type DoctorIssue = {
+  severity: DoctorSeverity;
+  code: string;
+  harness: string;
+  message: string;
+  path?: string;
+  fix?: string;
+};
+
+export type DoctorReport = {
+  canonicalSkillCount: number;
+  estimatedPromptTokens: number;
+  issues: DoctorIssue[];
+};

@@ -1,0 +1,185 @@
+import { deriveAlias } from "./paths";
+import type {
+  ConflictNotice,
+  DiscoveredRepo,
+  DiscoveredSkill,
+  ResolutionResult,
+  ResolvedClaudePlugin,
+  ResolvedSkill,
+  SksyncConfig,
+  SourceSpec,
+} from "./types";
+
+export type DiscoveredSourceEntry = {
+  spec: SourceSpec;
+  alias: string;
+  discovered: DiscoveredRepo;
+};
+
+function matchesPattern(name: string, pattern: string): boolean {
+  if (pattern === "*") return true;
+  if (!pattern.includes("*")) return name === pattern;
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}$`).test(name);
+}
+
+function matchesAny(name: string, patterns: readonly string[]): boolean {
+  return patterns.some((pattern) => matchesPattern(name, pattern));
+}
+
+export function isSourceActiveForProfiles(
+  spec: SourceSpec,
+  activeProfiles: readonly string[],
+): boolean {
+  if (!spec.whenProfiles || spec.whenProfiles.length === 0) return true;
+  if (activeProfiles.length === 0) return false;
+  return spec.whenProfiles.some((tag) => activeProfiles.includes(tag));
+}
+
+/**
+ * Resolve ordered sources + active machine profiles into a deduplicated set of
+ * canonical skills and optional native Claude plugins.
+ */
+export function resolveSources(
+  config: SksyncConfig,
+  entries: readonly DiscoveredSourceEntry[],
+): ResolutionResult {
+  const globalExcludes = new Set(config.exclude ?? []);
+  const activeProfiles = config.profiles ?? [];
+
+  const chosenSkills = new Map<string, ResolvedSkill>();
+  const claudePlugins: ResolvedClaudePlugin[] = [];
+  const conflicts: ConflictNotice[] = [];
+  const warnings: string[] = [];
+
+  for (const entry of entries) {
+    const { spec, alias, discovered } = entry;
+    if (!isSourceActiveForProfiles(spec, activeProfiles)) {
+      continue;
+    }
+
+    const pluginFilter = new Set<string>(spec.plugins ?? []);
+    const skillFilter = [...(spec.skills ?? [])];
+    const sourceExcludes = [...(spec.exclude ?? [])];
+    const claudePluginSelection = new Set<string>();
+
+    // Expand requested marketplace profiles
+    const requestedProfiles = spec.profiles ?? [];
+    for (const profName of requestedProfiles) {
+      const profile = discovered.profiles[profName];
+      if (!profile) {
+        warnings.push(
+          `Source "${alias}" does not define profile "${profName}". Available: ${Object.keys(discovered.profiles).join(", ") || "none"}`,
+        );
+        continue;
+      }
+      for (const p of profile.plugins ?? []) pluginFilter.add(p);
+      for (const s of profile.skills ?? []) skillFilter.push(s);
+      for (const ex of profile.exclude ?? []) sourceExcludes.push(ex);
+      for (const cp of profile.claudePlugins ?? []) claudePluginSelection.add(cp);
+    }
+
+    const hasExplicitFilter =
+      requestedProfiles.length > 0 ||
+      (spec.plugins && spec.plugins.length > 0) ||
+      (spec.skills && spec.skills.length > 0);
+
+    // Collect candidate skills from this source
+    const candidates: DiscoveredSkill[] = [];
+    const selectedPlugins = new Set<string>();
+
+    if (!hasExplicitFilter) {
+      for (const plugin of discovered.plugins) {
+        selectedPlugins.add(plugin.name);
+        candidates.push(...plugin.skills);
+      }
+      candidates.push(...discovered.standaloneSkills);
+    } else {
+      for (const plugin of discovered.plugins) {
+        if (pluginFilter.has(plugin.name)) {
+          selectedPlugins.add(plugin.name);
+          candidates.push(...plugin.skills);
+        } else if (skillFilter.length > 0) {
+          for (const skill of plugin.skills) {
+            if (matchesAny(skill.name, skillFilter)) {
+              candidates.push(skill);
+            }
+          }
+        }
+      }
+      for (const pName of pluginFilter) {
+        if (!discovered.plugins.some((p) => p.name === pName)) {
+          warnings.push(`Source "${alias}": requested plugin "${pName}" not found.`);
+        }
+      }
+      for (const skill of discovered.standaloneSkills) {
+        if (skillFilter.length > 0 && matchesAny(skill.name, skillFilter)) {
+          candidates.push(skill);
+        }
+      }
+    }
+
+    // Filter exclusions & resolve conflicts deterministically (earlier source wins)
+    for (const candidate of candidates) {
+      if (globalExcludes.has(candidate.name) || matchesAny(candidate.name, sourceExcludes)) {
+        continue;
+      }
+      const existing = chosenSkills.get(candidate.name);
+      if (existing) {
+        conflicts.push({
+          skillName: candidate.name,
+          winnerSource: existing.sourceAlias,
+          skippedSource: alias,
+        });
+        continue;
+      }
+      chosenSkills.set(candidate.name, {
+        name: candidate.name,
+        description: candidate.description,
+        sourceAlias: alias,
+        sourceRepo: spec.repo,
+        plugin: candidate.plugin,
+        targetDir: candidate.dirPath,
+        lineCount: candidate.lineCount,
+      });
+    }
+
+    // Resolve Claude native plugins to install (only when explicitly opted in via claudePlugins or profile.claudePlugins)
+    if (discovered.marketplaceName) {
+      if (spec.claudePlugins === true) {
+        for (const plugin of discovered.plugins) {
+          if (selectedPlugins.has(plugin.name) && plugin.hasClaudeNative) {
+            claudePluginSelection.add(plugin.name);
+          }
+        }
+      } else if (Array.isArray(spec.claudePlugins)) {
+        for (const name of spec.claudePlugins) claudePluginSelection.add(name);
+      }
+
+      for (const pluginName of claudePluginSelection) {
+        const plugin = discovered.plugins.find((p) => p.name === pluginName);
+        if (!plugin) {
+          warnings.push(`Source "${alias}": claudePlugin "${pluginName}" not found.`);
+          continue;
+        }
+        claudePlugins.push({
+          marketplaceName: discovered.marketplaceName,
+          marketplaceSource: spec.repo,
+          pluginName: plugin.name,
+          skillNames: plugin.skills.map((s) => s.name),
+        });
+      }
+    }
+  }
+
+  return {
+    skills: [...chosenSkills.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    claudePlugins,
+    conflicts,
+    warnings,
+  };
+}
+
+export function sourceAliasFor(spec: SourceSpec): string {
+  return spec.alias ?? deriveAlias(spec.repo);
+}

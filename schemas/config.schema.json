@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/amirsalaar/sksync/main/schemas/config.schema.json",
+  "title": "sksync configuration",
+  "type": "object",
+  "required": ["version", "harnesses", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "harnesses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": ["codex", "claude-code", "pi", "hermes", "cursor", "opencode"]
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Active machine profiles (e.g. core, work, design)."
+    },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Global skill names or globs excluded across all sources."
+    },
+    "projectExternalSkills": {
+      "type": "boolean",
+      "default": true,
+      "description": "Project unmanaged third-party skills already in ~/.agents/skills into symlink-based harnesses."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo"],
+        "additionalProperties": false,
+        "properties": {
+          "alias": { "type": "string" },
+          "repo": {
+            "type": "string",
+            "description": "GitHub owner/repo, git URL, or local directory path."
+          },
+          "ref": { "type": "string" },
+          "profiles": { "type": "array", "items": { "type": "string" } },
+          "plugins": { "type": "array", "items": { "type": "string" } },
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "exclude": { "type": "array", "items": { "type": "string" } },
+          "claudePlugins": {
+            "oneOf": [
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "whenProfiles": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}
