@@ -74,16 +74,16 @@ Global config lives at `~/.config/sksync/config.json`. Any repository can add a 
   "sources": [
     {
       "alias": "personal",
-      "repo": "amirsalaar/personal_configs",
+      "repo": "you/personal-configs",
       "profiles": ["core"],
-      "claudePlugins": ["ac-core", "ac-agents", "ac-sdlc"]
+      "claudePlugins": ["core-skills", "specialist-agents"]
     },
     {
-      "alias": "propilot",
-      "repo": "propilot-org/ai-toolkit",
+      "alias": "team",
+      "repo": "acme-org/ai-toolkit",
       "profiles": ["dev", "biz"],
       "whenProfiles": ["work"],
-      "claudePlugins": ["propilot-dev-plugin", "propilot-business-plugin"]
+      "claudePlugins": ["acme-dev-plugin", "acme-business-plugin"]
     },
     {
       "alias": "gogcli",
@@ -115,8 +115,8 @@ Marketplaces can optionally declare named profiles inside `catalog/marketplace.j
   "profiles": {
     "dev": {
       "description": "Engineering workflows and agents",
-      "plugins": ["propilot-dev-plugin", "llm-wiki"],
-      "claudePlugins": ["propilot-dev-plugin", "llm-wiki"]
+      "plugins": ["acme-dev-plugin", "llm-wiki"],
+      "claudePlugins": ["acme-dev-plugin", "llm-wiki"]
     }
   }
 }
