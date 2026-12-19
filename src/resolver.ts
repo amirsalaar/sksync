@@ -27,17 +27,17 @@ function matchesAny(name: string, patterns: readonly string[]): boolean {
   return patterns.some((pattern) => matchesPattern(name, pattern));
 }
 
-export function isSourceActiveForProfiles(
+export function isSourceActiveForTags(
   spec: SourceSpec,
-  activeProfiles: readonly string[],
+  activeTags: readonly string[],
 ): boolean {
-  if (!spec.whenProfiles || spec.whenProfiles.length === 0) return true;
-  if (activeProfiles.length === 0) return false;
-  return spec.whenProfiles.some((tag) => activeProfiles.includes(tag));
+  if (!spec.whenTags || spec.whenTags.length === 0) return true;
+  if (activeTags.length === 0) return false;
+  return spec.whenTags.some((tag) => activeTags.includes(tag));
 }
 
 /**
- * Resolve ordered sources + active machine profiles into a deduplicated set of
+ * Resolve ordered sources + active machine tags into a deduplicated set of
  * canonical skills and optional native Claude plugins.
  */
 export function resolveSources(
@@ -45,7 +45,7 @@ export function resolveSources(
   entries: readonly DiscoveredSourceEntry[],
 ): ResolutionResult {
   const globalExcludes = new Set(config.exclude ?? []);
-  const activeProfiles = config.profiles ?? [];
+  const activeTags = config.tags ?? [];
 
   const chosenSkills = new Map<string, ResolvedSkill>();
   const claudePlugins: ResolvedClaudePlugin[] = [];
@@ -54,7 +54,7 @@ export function resolveSources(
 
   for (const entry of entries) {
     const { spec, alias, discovered } = entry;
-    if (!isSourceActiveForProfiles(spec, activeProfiles)) {
+    if (!isSourceActiveForTags(spec, activeTags)) {
       continue;
     }
 

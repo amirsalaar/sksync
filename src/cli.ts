@@ -42,15 +42,16 @@ Commands:
 
 Options:
   --dry-run                  Preview all changes without mutating disk or lockfile
-  --profile <p1,p2>          Override active machine profiles for this run
+  --tag <t1,t2>              Override active machine tags for sync/update
   --harnesses <h1,h2>        Harnesses for init (codex,claude-code,pi,hermes,cursor,opencode)
   --alias <name>             Short alias for "add"
   --ref <branch|tag|sha>     Git ref for "add"
+  --profile <p1,p2>          Select marketplace profile bundle(s) for "add"
   --plugin <name>            Include plugin name (repeatable) for "add"
   --skill <name>             Include skill name/glob (repeatable) for "add"
   --exclude <name>           Exclude skill name/glob (repeatable) for "add"
   --claude-plugins           Also install Claude-native plugins (hooks/agents/commands/MCP) for "add"
-  --when-profile <p1,p2>     Gate added source behind machine profile(s)
+  --when-tag <t1,t2>         Gate added source behind machine tag(s)
   --frozen-lockfile          Checkout exact commit SHAs from sksync.lock.json
   --offline                  Use cached local repo store without network calls
   --no-sync                  With add/remove, update config.json only
@@ -72,6 +73,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   const values = new Map<string, string[]>();
 
   const valueFlags = new Set([
+    "--tag",
     "--profile",
     "--harnesses",
     "--alias",
@@ -79,7 +81,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     "--plugin",
     "--skill",
     "--exclude",
-    "--when-profile",
+    "--when-tag",
   ]);
 
   for (let i = 0; i < argv.length; i++) {
@@ -129,7 +131,7 @@ export function runSync(
     dryRun: boolean;
     offline: boolean;
     frozenLockfile: boolean;
-    cliProfiles?: string[];
+    cliTags?: string[];
     onlyAlias?: string;
     cwd: string;
     json: boolean;
@@ -139,7 +141,7 @@ export function runSync(
 ): number {
   const baseConfig = options.configOverride ?? loadConfig(paths.configPath);
   const projectConfigPath = findProjectConfig(options.cwd);
-  const config = mergeLayeredConfig(baseConfig, projectConfigPath, options.cliProfiles);
+  const config = mergeLayeredConfig(baseConfig, projectConfigPath, options.cliTags);
   const lock = loadLockfile(paths.lockPath);
   const state = loadState(paths.statePath);
 
@@ -306,7 +308,7 @@ export function main(
     const config: SksyncConfig = {
       version: 1,
       harnesses,
-      profiles: ["core"],
+      tags: [],
       sources: [],
       exclude: [],
       projectExternalSkills: true,
@@ -331,7 +333,7 @@ export function main(
       : {
           version: 1,
           harnesses: detectInstalledHarnesses(paths, env),
-          profiles: ["core"],
+          tags: [],
           sources: [],
           exclude: [],
           projectExternalSkills: true,
@@ -342,7 +344,7 @@ export function main(
     const plugins = csvValues(parsed.values, "--plugin");
     const skills = csvValues(parsed.values, "--skill");
     const exclude = csvValues(parsed.values, "--exclude");
-    const whenProfiles = csvValues(parsed.values, "--when-profile");
+    const whenTags = csvValues(parsed.values, "--when-tag");
     const ref = parsed.values.get("--ref")?.[0];
 
     const spec: SourceSpec = { alias, repo };
@@ -351,7 +353,7 @@ export function main(
     if (plugins.length > 0) spec.plugins = plugins;
     if (skills.length > 0) spec.skills = skills;
     if (exclude.length > 0) spec.exclude = exclude;
-    if (whenProfiles.length > 0) spec.whenProfiles = whenProfiles;
+    if (whenTags.length > 0) spec.whenTags = whenTags;
     if (parsed.flags.has("--claude-plugins")) spec.claudePlugins = true;
 
     const existingIdx = config.sources.findIndex(
@@ -411,13 +413,13 @@ export function main(
   }
 
   if (parsed.command === "sync" || parsed.command === "update") {
-    const cliProfiles = csvValues(parsed.values, "--profile");
+    const cliTags = csvValues(parsed.values, "--tag");
     return runSync(paths, {
       update: parsed.command === "update",
       dryRun,
       offline: parsed.flags.has("--offline"),
       frozenLockfile: parsed.flags.has("--frozen-lockfile"),
-      cliProfiles: cliProfiles.length > 0 ? cliProfiles : undefined,
+      cliTags: cliTags.length > 0 ? cliTags : undefined,
       onlyAlias: parsed.command === "update" ? parsed.positionals[0] : undefined,
       cwd,
       json: jsonOut,
@@ -432,7 +434,7 @@ export function main(
     const summary = {
       configPath: paths.configPath,
       harnesses: config.harnesses,
-      profiles: config.profiles ?? [],
+      tags: config.tags ?? [],
       sources: config.sources.map((s) => {
         const alias = sourceAliasFor(s);
         return {
@@ -441,6 +443,7 @@ export function main(
           ref: s.ref ?? null,
           commit: lock.sources[alias]?.commit ?? null,
           profiles: s.profiles ?? [],
+          whenTags: s.whenTags ?? [],
           plugins: s.plugins ?? [],
         };
       }),
@@ -454,7 +457,7 @@ export function main(
     }
     console.log(`Config: ${summary.configPath}`);
     console.log(`Harnesses: ${summary.harnesses.join(", ")}`);
-    console.log(`Active profiles: ${summary.profiles.join(", ") || "(all)"}`);
+    console.log(`Active tags: ${summary.tags.join(", ") || "(none)"}`);
     console.log(`\nSources (${summary.sources.length}):`);
     for (const s of summary.sources) {
       console.log(

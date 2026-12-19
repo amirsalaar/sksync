@@ -32,16 +32,16 @@ function makeDiscovered(name: string, skills: string[], pluginName?: string): Di
 }
 
 describe("resolveSources", () => {
-  test("resolves conflicts deterministically (earlier source wins) and respects profiles + excludes", () => {
+  test("resolves conflicts deterministically (earlier source wins) and respects tags, marketplace profiles, and excludes", () => {
     const config: SksyncConfig = {
       version: 1,
       harnesses: ["codex", "claude-code"],
-      profiles: ["core", "work"],
+      tags: ["work"],
       exclude: ["banned"],
       sources: [
         { alias: "personal", repo: "me/personal", profiles: ["default"] },
-        { alias: "company", repo: "org/toolkit", profiles: ["default"], whenProfiles: ["work"] },
-        { alias: "media", repo: "org/media", whenProfiles: ["media"] },
+        { alias: "company", repo: "org/toolkit", profiles: ["default"], whenTags: ["work"] },
+        { alias: "media", repo: "org/media", whenTags: ["media"] },
       ],
     };
 

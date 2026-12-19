@@ -129,8 +129,12 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
       PATH: `${mockBin}:${process.env.PATH ?? ""}`,
     };
 
-    // 1. Init with all key harnesses
+    // 1. Init with all key harnesses (must default to empty tags: [] with zero hardcoded names)
     expect(main(["init", "--harnesses", "codex,claude-code,pi,hermes,cursor"], env, projectDir)).toBe(0);
+    const initialized = JSON.parse(
+      readFileSync(join(fakeHome, ".config/sksync/config.json"), "utf8"),
+    ) as { tags?: string[] };
+    expect(initialized.tags).toEqual([]);
 
     // 2. Dry-run add must not mutate ~/.agents/skills
     expect(main(["add", bareRepo, "--alias", "remote", "--dry-run"], env, projectDir)).toBe(0);

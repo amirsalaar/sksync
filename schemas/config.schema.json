@@ -16,10 +16,10 @@
         "enum": ["codex", "claude-code", "pi", "hermes", "cursor", "opencode"]
       }
     },
-    "profiles": {
+    "tags": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Active machine profiles (e.g. core, work, design)."
+      "description": "Active machine tags (e.g. work, design) used to gate sources with whenTags."
     },
     "exclude": {
       "type": "array",
@@ -44,7 +44,11 @@
             "description": "GitHub owner/repo, git URL, or local directory path."
           },
           "ref": { "type": "string" },
-          "profiles": { "type": "array", "items": { "type": "string" } },
+          "profiles": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Optional marketplace profile bundles declared inside this repo."
+          },
           "plugins": { "type": "array", "items": { "type": "string" } },
           "skills": { "type": "array", "items": { "type": "string" } },
           "exclude": { "type": "array", "items": { "type": "string" } },
@@ -54,7 +58,11 @@
               { "type": "array", "items": { "type": "string" } }
             ]
           },
-          "whenProfiles": { "type": "array", "items": { "type": "string" } }
+          "whenTags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Only activate this source when at least one tag matches config.tags."
+          }
         }
       }
     }

@@ -46,7 +46,7 @@ function validateSourceSpec(raw: unknown, index: number): SourceSpec {
     }
     spec.ref = raw.ref.trim();
   }
-  for (const key of ["profiles", "plugins", "skills", "exclude", "whenProfiles"] as const) {
+  for (const key of ["profiles", "plugins", "skills", "exclude", "whenTags"] as const) {
     if (raw[key] !== undefined) {
       if (!isStringArray(raw[key])) {
         throw new Error(`sources[${index}].${key} must be a string array`);
@@ -87,9 +87,9 @@ export function validateConfig(raw: unknown): SksyncConfig {
     sources,
   };
   if (typeof raw.$schema === "string") config.$schema = raw.$schema;
-  if (raw.profiles !== undefined) {
-    if (!isStringArray(raw.profiles)) throw new Error("profiles must be a string array");
-    config.profiles = raw.profiles;
+  if (raw.tags !== undefined) {
+    if (!isStringArray(raw.tags)) throw new Error("tags must be a string array");
+    config.tags = raw.tags;
   }
   if (raw.exclude !== undefined) {
     if (!isStringArray(raw.exclude)) throw new Error("exclude must be a string array");
@@ -144,9 +144,9 @@ export function findProjectConfig(startDir: string): string | null {
 export function mergeLayeredConfig(
   base: SksyncConfig,
   projectOverlayPath: string | null,
-  cliProfiles?: string[],
+  cliTags?: string[],
 ): SksyncConfig {
-  let profiles = [...(base.profiles ?? [])];
+  let tags = [...(base.tags ?? [])];
   let sources = [...base.sources];
   let exclude = [...(base.exclude ?? [])];
   let harnesses = [...base.harnesses];
@@ -156,11 +156,11 @@ export function mergeLayeredConfig(
     if (!isRecord(raw)) {
       throw new Error(`Project overlay ${projectOverlayPath} must be a JSON object`);
     }
-    if (raw.profiles !== undefined) {
-      if (!isStringArray(raw.profiles)) {
-        throw new Error(`${projectOverlayPath}: profiles must be a string array`);
+    if (raw.tags !== undefined) {
+      if (!isStringArray(raw.tags)) {
+        throw new Error(`${projectOverlayPath}: tags must be a string array`);
       }
-      profiles = [...new Set([...profiles, ...raw.profiles])];
+      tags = [...new Set([...tags, ...raw.tags])];
     }
     if (raw.harnesses !== undefined) {
       if (!isStringArray(raw.harnesses)) {
@@ -188,14 +188,14 @@ export function mergeLayeredConfig(
     }
   }
 
-  if (cliProfiles && cliProfiles.length > 0) {
-    profiles = [...new Set(cliProfiles)];
+  if (cliTags && cliTags.length > 0) {
+    tags = [...new Set(cliTags)];
   }
 
   return {
     ...base,
     harnesses,
-    profiles,
+    tags,
     sources,
     exclude,
   };

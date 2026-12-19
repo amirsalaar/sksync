@@ -26,8 +26,8 @@ export type SourceSpec = {
   exclude?: string[];
   /** Whether to also install matching Claude plugins via `claude plugin` for hooks/agents/commands/MCPs. */
   claudePlugins?: string[] | boolean;
-  /** Optional machine profile tags that gate this source (always active when omitted). */
-  whenProfiles?: string[];
+  /** Optional machine tags that gate this source (always active when omitted). */
+  whenTags?: string[];
 };
 
 export type SksyncConfig = {
@@ -35,8 +35,8 @@ export type SksyncConfig = {
   version: 1;
   /** Harnesses to project into. */
   harnesses: HarnessName[];
-  /** Active machine profiles (e.g., ["core", "work"]). */
-  profiles?: string[];
+  /** Active machine tags (e.g., ["work", "frontend"]). */
+  tags?: string[];
   /** Ordered list of sources. Earlier entries win on skill name conflicts unless excluded. */
   sources: SourceSpec[];
   /** Global skill exclusions applied across all sources. */

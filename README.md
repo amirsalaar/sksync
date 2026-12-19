@@ -44,7 +44,7 @@ sksync doctor
 | `sksync init [--harnesses ...]` | Create `~/.config/sksync/config.json` |
 | `sksync add <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync |
 | `sksync remove <alias\|repo>` | Remove a source and prune its managed symlinks |
-| `sksync sync [--dry-run] [--profile p1,p2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
+| `sksync sync [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
 | `sksync update [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
 | `sksync list [--json]` | Display sources, pinned SHAs, and managed symlinks |
 | `sksync doctor [--json]` | Audit broken symlinks, duplicates, broken hooks, stale caches, and prompt budget |
@@ -57,7 +57,7 @@ Global config lives at `~/.config/sksync/config.json`. Any repository can add a 
 {
   "version": 1,
   "harnesses": ["codex", "claude-code", "pi", "hermes"],
-  "profiles": ["core", "work"],
+  "tags": ["work"],
   "sources": [
     {
       "alias": "personal",
@@ -69,7 +69,7 @@ Global config lives at `~/.config/sksync/config.json`. Any repository can add a 
       "alias": "team",
       "repo": "acme-org/ai-toolkit",
       "profiles": ["dev", "biz"],
-      "whenProfiles": ["work"],
+      "whenTags": ["work"],
       "claudePlugins": ["acme-dev-plugin", "acme-business-plugin"]
     },
     {
@@ -81,6 +81,9 @@ Global config lives at `~/.config/sksync/config.json`. Any repository can add a 
   "projectExternalSkills": true
 }
 ```
+
+- **`tags` / `whenTags` (machine gating):** arbitrary user-defined tags that turn entire sources on or off per machine (sources without `whenTags` are always active).
+- **`profiles` (marketplace bundles):** optional named bundles declared by a repository in `catalog/marketplace.json` or `catalog/profiles.json`. Omit `profiles` to install all skills discovered in a repo.
 
 ### Conflict precedence
 
