@@ -202,7 +202,7 @@ export function materializeSource(
         runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
         action = "updated";
       } else {
-        runGit(["fetch", "--depth", "1", "origin"], dest);
+        runGit(["fetch", "--depth", "1", "origin", "HEAD"], dest);
         runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
         action = "updated";
       }
