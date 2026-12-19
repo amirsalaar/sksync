@@ -13,22 +13,9 @@ Teams running multiple coding agents hit the same four problems:
 
 `sksync` applies the core pattern behind Uber's `aifx` strictly to skills and plugins:
 
-```text
-Remote Git repos (Agent Plugins 1.0, Claude/Codex marketplaces, or plain skills/)
-        |
-        v  shallow git clone/fetch once -> pinned SHA in sksync.lock.json
-~/.local/share/sksync/repos/<host>/<owner>/<repo>
-        |
-        v  symlinks only, zero file copies
-Canonical skill root: ~/.agents/skills/<skill>
-        |
-        +--> Codex       reads ~/.agents/skills natively
-        +--> Pi          reads ~/.agents/skills natively
-        +--> Hermes      sets skills.external_dirs -> ~/.agents/skills (defaults untouched)
-        +--> Claude Code installs declared plugins for hooks/agents/MCP; symlinks ONLY
-        |                skills not already delivered by an enabled Claude plugin
-        +--> Cursor / OpenCode  symlinks from ~/.agents/skills
-```
+![sksync high-level architecture](docs/architecture.svg)
+
+*Each remote repository is shallow-cloned once into `~/.local/share/sksync/repos` with its commit SHA pinned in `sksync.lock.json`, then symlinked into the single canonical `~/.agents/skills` root (earlier sources win on name conflicts; existing non-symlink directories are backed up before replacing; unmanaged third-party skills are preserved). Codex and Pi read `~/.agents/skills` natively, Hermes adds it via `skills.external_dirs` without touching bundled defaults, and Claude Code skips or prunes symlinks for any skill already delivered by an enabled Claude plugin.*
 
 ## Quickstart
 
