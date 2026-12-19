@@ -1,0 +1,40 @@
+{
+  "skill_name": "sksync",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I just got a fresh MacBook with Claude Code, Codex, and Hermes installed. Install sksync, initialize it for those harnesses, and show me how to add my company's private marketplace acme/ai-toolkit with the dev profile gated behind a work tag without breaking Hermes defaults.",
+      "expected_output": "Checks/installs Bun and sksync via bun add -g github:amirsalaar/sksync, runs sksync init --harnesses codex,claude-code,hermes, previews with --dry-run, uses --profile dev and --when-tag work with --claude-plugins, explains Hermes external_dirs leaves default skills untouched, and finishes with sksync doctor.",
+      "files": [],
+      "assertions": [
+        "Uses bun add -g github:amirsalaar/sksync (and checks/installs bun if absent) and verifies with sksync --version",
+        "Initializes harnesses with sksync init --harnesses codex,claude-code,hermes",
+        "Uses --profile dev for the marketplace bundle and --when-tag work (not --when-profile) for machine gating",
+        "Includes a --dry-run preview step and ends with sksync doctor verification",
+        "Explains that Hermes configures skills.external_dirs without modifying bundled ~/.hermes/skills defaults"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "sksync doctor is warning me about CODEX_PLUGIN_DUPLICATE for acme-dev-plugin@acme-marketplace and CLAUDE_PLUGIN_DUPLICATE for pr-review. Walk me through fixing both safely.",
+      "expected_output": "Explains why each duplicate occurs and provides exact commands: codex plugin remove acme-dev-plugin@acme-marketplace (Codex reads ~/.agents/skills natively), sksync sync to auto-prune the duplicate ~/.claude/skills symlink, and re-running sksync doctor to confirm zero warnings.",
+      "files": [],
+      "assertions": [
+        "Recommends codex plugin remove acme-dev-plugin@acme-marketplace for CODEX_PLUGIN_DUPLICATE",
+        "Recommends sksync sync to automatically deduplicate the ~/.claude/skills symlink for CLAUDE_PLUGIN_DUPLICATE",
+        "Verifies resolution by re-running sksync doctor"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We want our team repo org/agent-kit to work with both sksync (with eng and pm profiles) and npx skills without duplicating SKILL.md files. How should we structure the repo?",
+      "expected_output": "Loads references/marketplace-authoring.md and recommends Agent Plugins 1.0 layout (catalog/marketplace.json with optional profiles eng/pm, plugins/<name>/plugin.json + skills/<skill>/SKILL.md), warns to omit metadata.pluginRoot '.' so npx skills discovers all skills, and gives validation commands.",
+      "files": [],
+      "assertions": [
+        "Recommends Agent Plugins 1.0 catalog/marketplace.json with a profiles block defining eng and pm",
+        "Explicitly warns to omit metadata.pluginRoot '.' from .claude-plugin/marketplace.json for npx skills compatibility",
+        "Recommends verifying with npx skills add . --list and sksync dry-run"
+      ]
+    }
+  ]
+}

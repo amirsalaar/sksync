@@ -9,6 +9,7 @@
   },
   "files": [
     "src",
+    "skills",
     "schemas",
     "README.md",
     "LICENSE"

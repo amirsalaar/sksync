@@ -22,8 +22,8 @@ Teams running multiple coding agents hit the same four problems:
 Requires [Bun](https://bun.sh) >= 1.1.0 and `git`.
 
 ```bash
-# Install globally from checkout
-bun link
+# Install globally from GitHub
+bun add -g github:amirsalaar/sksync
 
 # 1. Initialize ~/.config/sksync/config.json (auto-detects installed harnesses)
 sksync init
@@ -36,6 +36,20 @@ sksync add openclaw/gogcli
 # 3. Audit all harnesses for duplicates, broken symlinks/hooks, stale caches, budget
 sksync doctor
 ```
+
+## Install for Coding Agents
+
+Give this instruction to Claude Code, Codex, Pi, Hermes, Cursor, or OpenCode to install `sksync` and its bundled skill (`skills/sksync/SKILL.md`):
+
+> Install `sksync` globally using Bun (`command -v bun || curl -fsSL https://bun.sh/install | bash`, then `bun add -g github:amirsalaar/sksync` and verify `sksync --version`). Initialize `~/.config/sksync/config.json` with `sksync init`, install the `sksync` skill via `sksync add amirsalaar/sksync`, and run `sksync doctor` to verify all harnesses.
+
+Or install just the skill with `npx skills`:
+
+```bash
+npx --yes skills add amirsalaar/sksync -g
+```
+
+See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 
 ## Commands
 
