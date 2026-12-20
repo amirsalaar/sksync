@@ -9,8 +9,16 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: sksync-linux-x64
+          - os: macos-latest
+            asset: sksync-darwin-arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,6 +29,7 @@ jobs:
           bun-version: "1.4.2"
 
       - name: Verify tag matches package.json version
+        shell: bash
         run: |
           PKG_VER="$(bun -p "require('./package.json').version")"
           if [ "v${PKG_VER}" != "${GITHUB_REF_NAME}" ]; then
@@ -37,17 +46,40 @@ jobs:
       - name: Test
         run: bun test
 
-      - name: Build Linux x64 binary and checksum
+      - name: Build binary
+        run: bun build --compile src/cli.ts --outfile "dist/${{ matrix.asset }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
         run: |
-          bun build --compile src/cli.ts --outfile dist/sksync-linux-x64
-          (cd dist && sha256sum sksync-linux-x64 > checksums.txt)
+          cd dist
+          chmod +x sksync-linux-x64 sksync-darwin-arm64
+          sha256sum sksync-linux-x64 sksync-darwin-arm64 > checksums.txt
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             dist/sksync-linux-x64 \
+            dist/sksync-darwin-arm64 \
             dist/checksums.txt \
             --title "sksync ${GITHUB_REF_NAME}" \
             --generate-notes
