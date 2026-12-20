@@ -270,6 +270,13 @@ export function runSync(
   const discoveredEntries: DiscoveredSourceEntry[] = [];
   const syncActions: Array<{ alias: string; repo: string; action: string; commit: string }> = [];
 
+  const activeAliases = new Set(config.sources.map((spec) => sourceAliasFor(spec)));
+  for (const existingAlias of Object.keys(lock.sources)) {
+    if (!activeAliases.has(existingAlias)) {
+      delete lock.sources[existingAlias];
+    }
+  }
+
   for (const spec of config.sources) {
     const alias = sourceAliasFor(spec);
     const shouldUpdate = options.update && (!options.onlyAlias || options.onlyAlias === alias);

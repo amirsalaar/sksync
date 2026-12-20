@@ -184,6 +184,10 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     expect(existsSync(join(fakeHome, ".claude/skills/alpha-skill"))).toBe(false);
     expect(existsSync(join(fakeHome, ".cursor/skills/alpha-skill"))).toBe(false);
     expect(existsSync(join(fakeHome, ".agents/skills/external-tool/SKILL.md"))).toBe(true);
+    const lockAfterRemove = JSON.parse(
+      readFileSync(join(fakeHome, ".config/sksync/sksync.lock.json"), "utf8"),
+    ) as { sources: Record<string, unknown> };
+    expect(lockAfterRemove.sources.remote).toBeUndefined();
     expect(resolve(readlinkSync(join(fakeHome, ".claude/skills/external-tool")))).toBe(
       resolve(join(fakeHome, ".agents/skills/external-tool")),
     );

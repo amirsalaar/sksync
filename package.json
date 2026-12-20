@@ -1,6 +1,6 @@
 {
   "name": "sksync",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Opinionated, symlink-first CLI for syncing remote Agent Skills and plugins across Claude Code, Codex, Pi, Hermes, Cursor, and OpenCode.",
   "license": "MIT",
   "type": "module",
