@@ -46,7 +46,7 @@ function validateSourceSpec(raw: unknown, index: number): SourceSpec {
     }
     spec.ref = raw.ref.trim();
   }
-  for (const key of ["profiles", "plugins", "skills", "exclude", "whenTags"] as const) {
+  for (const key of ["sparsePaths", "profiles", "plugins", "skills", "exclude", "whenTags"] as const) {
     if (raw[key] !== undefined) {
       if (!isStringArray(raw[key])) {
         throw new Error(`sources[${index}].${key} must be a string array`);

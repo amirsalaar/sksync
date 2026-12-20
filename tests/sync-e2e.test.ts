@@ -185,4 +185,38 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
       resolve(join(fakeHome, ".agents/skills/external-tool")),
     );
   });
+
+  test("sparsePaths checks out only requested subdirectories for large monorepos", () => {
+    const sandbox = makeTmp("sksync-sparse-");
+    const fakeHome = join(sandbox, "home");
+    const workRepo = join(sandbox, "mono");
+    const bareRepo = join(sandbox, "mono.git");
+    const projectDir = join(sandbox, "proj");
+    mkdirSync(fakeHome, { recursive: true });
+    mkdirSync(projectDir, { recursive: true });
+    mkdirSync(join(workRepo, "skills/kept-skill"), { recursive: true });
+    mkdirSync(join(workRepo, "packages/huge"), { recursive: true });
+    writeFileSync(
+      join(workRepo, "skills/kept-skill/SKILL.md"),
+      "---\nname: kept-skill\ndescription: Sparse skill.\n---\n# Kept\n",
+    );
+    writeFileSync(join(workRepo, "packages/huge/blob.txt"), "exclude me");
+    execFileSync("git", ["init", "-b", "main"], { cwd: workRepo, stdio: "ignore" });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: workRepo, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: workRepo, stdio: "ignore" });
+    execFileSync("git", ["add", "."], { cwd: workRepo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "initial"], { cwd: workRepo, stdio: "ignore" });
+    execFileSync("git", ["clone", "--bare", workRepo, bareRepo], { stdio: "ignore" });
+
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: fakeHome };
+    expect(main(["init", "--harnesses", "codex"], env, projectDir)).toBe(0);
+    expect(
+      main(["add", bareRepo, "--alias", "mono", "--sparse", "skills/kept-skill", "--skill", "kept-skill"], env, projectDir),
+    ).toBe(0);
+
+    const canonical = join(fakeHome, ".agents/skills/kept-skill");
+    expect(lstatSync(canonical).isSymbolicLink()).toBe(true);
+    const repoStorePath = resolve(canonical, "../..");
+    expect(existsSync(join(repoStorePath, "packages/huge/blob.txt"))).toBe(false);
+  });
 });

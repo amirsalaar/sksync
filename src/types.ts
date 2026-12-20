@@ -16,6 +16,8 @@ export type SourceSpec = {
   repo: string;
   /** Optional git branch, tag, or commit SHA. */
   ref?: string;
+  /** Optional sparse-checkout paths for large monorepos (e.g. ["skills/anarlog"]). */
+  sparsePaths?: string[];
   /** Optional named profiles declared in the marketplace catalog. */
   profiles?: string[];
   /** Explicit plugin names to include (skills symlinked + optional native plugin install). */

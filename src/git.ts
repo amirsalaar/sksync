@@ -178,12 +178,20 @@ export function materializeSource(
       throw new Error(`Source "${spec.repo}" is not cached locally and --offline was set.`);
     }
     mkdirSync(dirname(dest), { recursive: true });
+    const hasSparse = Boolean(spec.sparsePaths && spec.sparsePaths.length > 0);
     const cloneArgs = ["clone", "--depth", "1"];
+    if (hasSparse) {
+      cloneArgs.push("--filter=blob:none", "--sparse");
+    }
     if (spec.ref && !/^[0-9a-f]{7,40}$/i.test(spec.ref)) {
       cloneArgs.push("--branch", spec.ref);
     }
     cloneArgs.push(normalized.url, dest);
     runGit(cloneArgs);
+
+    if (hasSparse) {
+      runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths!], dest);
+    }
 
     const targetRef = pinnedCommit ?? (spec.ref && /^[0-9a-f]{7,40}$/i.test(spec.ref) ? spec.ref : undefined);
     if (targetRef) {
@@ -193,6 +201,9 @@ export function materializeSource(
     action = "cloned";
   } else if (options.update || pinnedCommit) {
     if (!options.offline) {
+      if (spec.sparsePaths && spec.sparsePaths.length > 0) {
+        runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths], dest);
+      }
       if (pinnedCommit) {
         runGit(["fetch", "--depth", "1", "origin", pinnedCommit], dest);
         runGit(["checkout", "--detach", pinnedCommit], dest);

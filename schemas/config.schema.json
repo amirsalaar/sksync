@@ -44,6 +44,11 @@
             "description": "GitHub owner/repo, git URL, or local directory path."
           },
           "ref": { "type": "string" },
+          "sparsePaths": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Optional sparse-checkout paths for large monorepos (e.g. [\"skills/my-skill\"])."
+          },
           "profiles": {
             "type": "array",
             "items": { "type": "string" },

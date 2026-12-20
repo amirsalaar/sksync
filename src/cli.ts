@@ -46,6 +46,7 @@ Options:
   --harnesses <h1,h2>        Harnesses for init (codex,claude-code,pi,hermes,cursor,opencode)
   --alias <name>             Short alias for "add"
   --ref <branch|tag|sha>     Git ref for "add"
+  --sparse <p1,p2>           Sparse-checkout paths for large monorepos on "add"
   --profile <p1,p2>          Select marketplace profile bundle(s) for "add"
   --plugin <name>            Include plugin name (repeatable) for "add"
   --skill <name>             Include skill name/glob (repeatable) for "add"
@@ -74,6 +75,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 
   const valueFlags = new Set([
     "--tag",
+    "--sparse",
     "--profile",
     "--harnesses",
     "--alias",
@@ -340,6 +342,7 @@ export function main(
         };
 
     const alias = parsed.values.get("--alias")?.[0] ?? deriveAlias(repo);
+    const sparsePaths = csvValues(parsed.values, "--sparse");
     const profiles = csvValues(parsed.values, "--profile");
     const plugins = csvValues(parsed.values, "--plugin");
     const skills = csvValues(parsed.values, "--skill");
@@ -349,6 +352,7 @@ export function main(
 
     const spec: SourceSpec = { alias, repo };
     if (ref) spec.ref = ref;
+    if (sparsePaths.length > 0) spec.sparsePaths = sparsePaths;
     if (profiles.length > 0) spec.profiles = profiles;
     if (plugins.length > 0) spec.plugins = plugins;
     if (skills.length > 0) spec.skills = skills;
