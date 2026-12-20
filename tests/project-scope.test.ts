@@ -72,7 +72,13 @@ describe("project-local scope (-p) and immutable SHA pinning", () => {
     );
     initGitRepo(projB);
 
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: fakeHome };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: fakeHome,
+      XDG_CONFIG_HOME: undefined,
+      XDG_DATA_HOME: undefined,
+      XDG_CACHE_HOME: undefined,
+    };
 
     // 1. Non-TTY mutating command inside a Git repo with no scope flag MUST fail clearly
     await expect(main(["add", bareRemote], env, projA)).rejects.toThrow(/Pass -p\/--project or -g\/--global/);

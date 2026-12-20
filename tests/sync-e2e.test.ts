@@ -126,6 +126,9 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       HOME: fakeHome,
+      XDG_CONFIG_HOME: undefined,
+      XDG_DATA_HOME: undefined,
+      XDG_CACHE_HOME: undefined,
       PATH: `${mockBin}:${process.env.PATH ?? ""}`,
     };
 
@@ -208,7 +211,13 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     execFileSync("git", ["commit", "-m", "initial"], { cwd: workRepo, stdio: "ignore" });
     execFileSync("git", ["clone", "--bare", workRepo, bareRepo], { stdio: "ignore" });
 
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: fakeHome };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: fakeHome,
+      XDG_CONFIG_HOME: undefined,
+      XDG_DATA_HOME: undefined,
+      XDG_CACHE_HOME: undefined,
+    };
     expect(await main(["init", "--harnesses", "codex"], env, projectDir)).toBe(0);
     expect(
       await main(["add", bareRepo, "--alias", "mono", "--sparse", "skills/kept-skill", "--skill", "kept-skill"], env, projectDir),
