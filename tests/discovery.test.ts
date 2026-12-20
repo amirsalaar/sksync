@@ -104,12 +104,17 @@ describe("discoverRepo", () => {
     expect(discovered.standaloneSkills.map((s) => s.name)).toEqual(["gog", "gog-gmail"]);
   });
 
-  test("discovers sksync's own bundled skill under skills/sksync", () => {
+  test("discovers sksync's bundled skills under skills/ with lean metadata", () => {
     const discovered = discoverRepo(join(import.meta.dir, ".."));
     const selfSkill = discovered.standaloneSkills.find((s) => s.name === "sksync");
     expect(selfSkill).toBeDefined();
     expect(selfSkill?.description.length).toBeGreaterThan(50);
     expect(selfSkill?.description.length).toBeLessThanOrEqual(450);
     expect(selfSkill?.lineCount).toBeLessThanOrEqual(500);
+
+    const auditSkill = discovered.standaloneSkills.find((s) => s.name === "skill-audit");
+    expect(auditSkill).toBeDefined();
+    expect(auditSkill?.description.length).toBeLessThanOrEqual(260);
+    expect(auditSkill?.lineCount).toBeLessThanOrEqual(150);
   });
 });

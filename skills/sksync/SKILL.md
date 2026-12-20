@@ -82,7 +82,7 @@ git clone https://github.com/amirsalaar/sksync.git && cd sksync && bun link
    sksync sync --tag work
    ```
 
-4. Audit every harness after syncing:
+4. Audit every harness after syncing (and optionally audit newly added third-party skills with the bundled `skill-audit` skill — pass `--skill sksync` when installing `amirsalaar/sksync` to omit it):
 
    ```bash
    sksync doctor

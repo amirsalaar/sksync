@@ -558,7 +558,7 @@ export async function main(
       console.log(`Saved source "${alias}" (${repo}) to ${activeConfigPath} (${scope})`);
       return 0;
     }
-    return runSync(paths, {
+    const code = await runSync(paths, {
       scope,
       projectPaths,
       update: false,
@@ -570,6 +570,18 @@ export async function main(
       env,
       configOverride: config,
     });
+    if (
+      code === 0 &&
+      !jsonOut &&
+      !dryRun &&
+      Boolean(process.stdout.isTTY) &&
+      !skills.includes("skill-audit")
+    ) {
+      console.log(
+        `\nTip: audit newly added skills for currency, fluff, and prompt-budget ROI with the optional "skill-audit" skill (or run "sksync doctor").`,
+      );
+    }
+    return code;
   }
 
   if (parsed.command === "remove" || parsed.command === "rm") {

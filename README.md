@@ -51,6 +51,12 @@ npx --yes skills add amirsalaar/sksync -g
 
 See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 
+### Bundled Skills (`sksync` & optional `skill-audit`)
+
+`sksync` ships two lightweight skills under `skills/`:
+- **`sksync`** — teaches coding agents to install, configure, sync, and troubleshoot `sksync`.
+- **`skill-audit`** (optional) — 6-point audit rubric to catch generic fluff, dated patterns, broken scripts, security risks, and low-ROI skills before keeping them. Install only what you want with `--skill sksync` or `--skill skill-audit`.
+
 ## Commands
 
 | Command | Description |
