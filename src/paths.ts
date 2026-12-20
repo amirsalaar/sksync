@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -8,6 +10,7 @@ export type RuntimePaths = {
   lockPath: string;
   dataDir: string;
   reposDir: string;
+  checkoutsDir: string;
   statePath: string;
   backupsDir: string;
   canonicalSkillsDir: string;
@@ -18,6 +21,18 @@ export type RuntimePaths = {
   piAgentDir: string;
   cursorSkillsDir: string;
   opencodeSkillsDir: string;
+};
+
+export type ProjectPaths = {
+  projectRoot: string;
+  configPath: string;
+  lockPath: string;
+  statePath: string;
+  gitignorePath: string;
+  canonicalSkillsDir: string;
+  claudeDir: string;
+  claudeSkillsDir: string;
+  cursorSkillsDir: string;
 };
 
 export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths {
@@ -56,6 +71,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths
     lockPath: join(configDir, "sksync.lock.json"),
     dataDir,
     reposDir: join(dataDir, "repos"),
+    checkoutsDir: join(dataDir, "checkouts"),
     statePath: join(dataDir, "state.json"),
     backupsDir: join(dataDir, "backups"),
     canonicalSkillsDir: join(home, ".agents", "skills"),
@@ -67,6 +83,50 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths
     cursorSkillsDir: join(home, ".cursor", "skills"),
     opencodeSkillsDir: join(configRoot, "opencode", "skills"),
   };
+}
+
+/**
+ * Resolve the enclosing Git repository root using `git rev-parse --show-toplevel`.
+ * Returns null if outside a Git repo or if the repo root is the user's HOME directory.
+ */
+export function findGitRoot(startDir: string, homeDir: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  try {
+    const out = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: startDir,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!out) return null;
+    const root = resolve(out);
+    if (root === resolve(homeDir)) return null;
+    return root;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveProjectPaths(projectRoot: string): ProjectPaths {
+  const root = resolve(projectRoot);
+  return {
+    projectRoot: root,
+    configPath: join(root, ".sksync.json"),
+    lockPath: join(root, ".sksync.lock.json"),
+    statePath: join(root, ".sksync.state.json"),
+    gitignorePath: join(root, ".gitignore"),
+    canonicalSkillsDir: join(root, ".agents", "skills"),
+    claudeDir: join(root, ".claude"),
+    claudeSkillsDir: join(root, ".claude", "skills"),
+    cursorSkillsDir: join(root, ".cursor", "skills"),
+  };
+}
+
+export function findProjectManifest(startDir: string, homeDir: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const gitRoot = findGitRoot(startDir, homeDir, env);
+  if (gitRoot && existsSync(join(gitRoot, ".sksync.json"))) {
+    return gitRoot;
+  }
+  return null;
 }
 
 export function deriveAlias(repo: string): string {

@@ -46,7 +46,7 @@ function createBareSkillRepo(workDir: string, bareDir: string, skillName: string
 }
 
 describe("sksync end-to-end (isolated HOME + real bare git remote + mocks)", () => {
-  test("clones remote repo once, symlinks into ~/.agents/skills, dedupes Claude plugin skills, updates Hermes, prunes on remove", () => {
+  test("clones remote repo once, symlinks into ~/.agents/skills, dedupes Claude plugin skills, updates Hermes, prunes on remove", async () => {
     const sandbox = makeTmp("sksync-e2e-");
     const fakeHome = join(sandbox, "home");
     const mockBin = join(sandbox, "bin");
@@ -130,18 +130,18 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     };
 
     // 1. Init with all key harnesses (must default to empty tags: [] with zero hardcoded names)
-    expect(main(["init", "--harnesses", "codex,claude-code,pi,hermes,cursor"], env, projectDir)).toBe(0);
+    expect(await main(["init", "--harnesses", "codex,claude-code,pi,hermes,cursor"], env, projectDir)).toBe(0);
     const initialized = JSON.parse(
       readFileSync(join(fakeHome, ".config/sksync/config.json"), "utf8"),
     ) as { tags?: string[] };
     expect(initialized.tags).toEqual([]);
 
     // 2. Dry-run add must not mutate ~/.agents/skills
-    expect(main(["add", bareRepo, "--alias", "remote", "--dry-run"], env, projectDir)).toBe(0);
+    expect(await main(["add", bareRepo, "--alias", "remote", "--dry-run"], env, projectDir)).toBe(0);
     expect(existsSync(join(fakeHome, ".agents/skills/alpha-skill"))).toBe(false);
 
     // 3. Real add + sync
-    expect(main(["add", bareRepo, "--alias", "remote"], env, projectDir)).toBe(0);
+    expect(await main(["add", bareRepo, "--alias", "remote"], env, projectDir)).toBe(0);
 
     const canonicalAlpha = join(fakeHome, ".agents/skills/alpha-skill");
     expect(lstatSync(canonicalAlpha).isSymbolicLink()).toBe(true);
@@ -167,7 +167,7 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     execFileSync("git", ["commit", "-am", "v2"], { cwd: workRepo, stdio: "ignore" });
     execFileSync("git", ["push", "origin", "main"], { cwd: workRepo, stdio: "ignore" });
 
-    expect(main(["update"], env, projectDir)).toBe(0);
+    expect(await main(["update"], env, projectDir)).toBe(0);
     expect(readFileSync(join(canonicalAlpha, "SKILL.md"), "utf8")).toContain("# v2");
 
     // 5. Doctor passes with zero errors and zero Claude plugin duplicates
@@ -176,7 +176,7 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     expect(report.issues.filter((i) => i.code === "CLAUDE_PLUGIN_DUPLICATE")).toEqual([]);
 
     // 6. Remove source -> prunes managed symlinks in ~/.agents/skills, ~/.claude/skills, ~/.cursor/skills, keeps external-tool
-    expect(main(["remove", "remote"], env, projectDir)).toBe(0);
+    expect(await main(["remove", "remote"], env, projectDir)).toBe(0);
     expect(existsSync(canonicalAlpha)).toBe(false);
     expect(existsSync(join(fakeHome, ".claude/skills/alpha-skill"))).toBe(false);
     expect(existsSync(join(fakeHome, ".cursor/skills/alpha-skill"))).toBe(false);
@@ -186,7 +186,7 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     );
   });
 
-  test("sparsePaths checks out only requested subdirectories for large monorepos", () => {
+  test("sparsePaths checks out only requested subdirectories for large monorepos", async () => {
     const sandbox = makeTmp("sksync-sparse-");
     const fakeHome = join(sandbox, "home");
     const workRepo = join(sandbox, "mono");
@@ -209,9 +209,9 @@ printf 'claude %s\\n' "$*" >> "${mockLog}"
     execFileSync("git", ["clone", "--bare", workRepo, bareRepo], { stdio: "ignore" });
 
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: fakeHome };
-    expect(main(["init", "--harnesses", "codex"], env, projectDir)).toBe(0);
+    expect(await main(["init", "--harnesses", "codex"], env, projectDir)).toBe(0);
     expect(
-      main(["add", bareRepo, "--alias", "mono", "--sparse", "skills/kept-skill", "--skill", "kept-skill"], env, projectDir),
+      await main(["add", bareRepo, "--alias", "mono", "--sparse", "skills/kept-skill", "--skill", "kept-skill"], env, projectDir),
     ).toBe(0);
 
     const canonical = join(fakeHome, ".agents/skills/kept-skill");

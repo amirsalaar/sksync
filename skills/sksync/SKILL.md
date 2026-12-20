@@ -96,8 +96,10 @@ git clone https://github.com/amirsalaar/sksync.git && cd sksync && bun link
 | Reproduce exact pinned SHAs from lockfile | `sksync sync --frozen-lockfile` |
 | Sync without network access | `sksync sync --offline` |
 | Inspect sources, SHAs, and managed symlinks | `sksync list` (add `--json` for scripts) |
-| Remove a source and prune its managed links | `sksync remove <alias>` |
-| Add repo-specific skills/tags in a project | Commit a `.sksync.json` overlay in the repo root (layered additively) |
+| Remove a source and prune its managed links | `sksync remove [-p\|-g] <alias>` |
+| Install/sync strictly for the current Git repo | `sksync add -p <repo>` (writes `.sksync.json`, `.sksync.lock.json`, `# sksync-managed` `.gitignore` block, and immutable per-SHA worktrees) |
+| Install/sync globally from inside a Git repo | `sksync add -g <repo>` |
+| Sparse-checkout one skill from a huge monorepo | `sksync add <repo> --sparse skills/<name> --skill <name>` |
 
 Always prefer `--dry-run` before running `sync` or `remove` on a machine with pre-existing manual skills so the user can see which directories would be backed up or pruned.
 

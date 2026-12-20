@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, unlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { reconcileHarnessSymlinks, type LinkChange } from "./linker";
-import type { RuntimePaths } from "./paths";
+import type { ProjectPaths, RuntimePaths } from "./paths";
 import type { HarnessName, ResolvedClaudePlugin, SksyncState } from "./types";
 
 export type HarnessSyncResult = {
@@ -10,6 +10,21 @@ export type HarnessSyncResult = {
   status: "synced" | "native" | "skipped";
   notes: string[];
   linkChanges: LinkChange[];
+};
+
+/**
+ * Explicit project-scope capabilities to prevent double-discovery and stray folders in user repos.
+ */
+export const PROJECT_HARNESS_CAPABILITIES: Record<
+  HarnessName,
+  { supportsProject: boolean; readsAgentsSkillsNatively: boolean }
+> = {
+  codex: { supportsProject: true, readsAgentsSkillsNatively: true },
+  pi: { supportsProject: true, readsAgentsSkillsNatively: true },
+  opencode: { supportsProject: true, readsAgentsSkillsNatively: true },
+  "claude-code": { supportsProject: true, readsAgentsSkillsNatively: false },
+  cursor: { supportsProject: true, readsAgentsSkillsNatively: false },
+  hermes: { supportsProject: false, readsAgentsSkillsNatively: false },
 };
 
 function commandExists(bin: string, env: NodeJS.ProcessEnv): boolean {
@@ -26,41 +41,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Inspect enabled Claude Code plugins from live ~/.claude/settings.json and installed_plugins.json
- * (falling back to `claude plugin list --json`) to collect all skill names already provided by plugins.
+ * Inspect enabled Claude Code plugins from live ~/.claude/settings.json (and optional project .claude/settings.json)
+ * plus installed_plugins.json and `claude plugin list --json` to collect all skill names already provided by plugins.
  */
 export function getClaudePluginDeliveredSkills(
   claudeDir: string,
   env: NodeJS.ProcessEnv = process.env,
+  projectClaudeDir?: string,
 ): Set<string> {
   const delivered = new Set<string>();
   const pluginDirs = new Set<string>();
 
-  // 1. Fast filesystem read of settings.json + installed_plugins.json (works offline and in isolated tests)
-  const settingsPath = join(claudeDir, "settings.json");
   const installedPath = join(claudeDir, "plugins", "installed_plugins.json");
-  if (existsSync(settingsPath) && existsSync(installedPath)) {
+  const settingsPaths = [join(claudeDir, "settings.json")];
+  if (projectClaudeDir) settingsPaths.push(join(projectClaudeDir, "settings.json"));
+
+  if (existsSync(installedPath)) {
     try {
-      const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as unknown;
       const installed = JSON.parse(readFileSync(installedPath, "utf8")) as unknown;
-      if (isRecord(settings) && isRecord(settings.enabledPlugins) && isRecord(installed) && isRecord(installed.plugins)) {
-        for (const [pluginId, enabled] of Object.entries(settings.enabledPlugins)) {
-          if (enabled !== true) continue;
-          const records = installed.plugins[pluginId];
-          if (!Array.isArray(records)) continue;
-          for (const rec of records) {
-            if (isRecord(rec) && typeof rec.installPath === "string" && existsSync(rec.installPath)) {
-              pluginDirs.add(rec.installPath);
+      if (isRecord(installed) && isRecord(installed.plugins)) {
+        for (const settingsPath of settingsPaths) {
+          if (!existsSync(settingsPath)) continue;
+          const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as unknown;
+          if (!isRecord(settings) || !isRecord(settings.enabledPlugins)) continue;
+          for (const [pluginId, enabled] of Object.entries(settings.enabledPlugins)) {
+            if (enabled !== true) continue;
+            const records = installed.plugins[pluginId];
+            if (!Array.isArray(records)) continue;
+            for (const rec of records) {
+              if (isRecord(rec) && typeof rec.installPath === "string" && existsSync(rec.installPath)) {
+                pluginDirs.add(rec.installPath);
+              }
             }
           }
         }
       }
     } catch {
-      // Fall through to CLI fallback if settings JSON is partial
+      // Fall through to CLI fallback
     }
   }
 
-  // 2. Also query `claude plugin list --json` if available so readFromFolder overrides are captured
   if (commandExists("claude", env)) {
     try {
       const raw = execFileSync("claude", ["plugin", "list", "--json"], {
@@ -100,9 +120,6 @@ export function getClaudePluginDeliveredSkills(
   return delivered;
 }
 
-/**
- * List all valid top-level skills currently in canonical ~/.agents/skills/ (managed + optional external).
- */
 export function collectCanonicalSkillPaths(
   canonicalDir: string,
   managedNames: ReadonlySet<string>,
@@ -124,6 +141,8 @@ export function collectCanonicalSkillPaths(
 
 function syncClaudePlugins(
   plugins: readonly ResolvedClaudePlugin[],
+  scope: "user" | "project",
+  cwd: string | undefined,
   dryRun: boolean,
   env: NodeJS.ProcessEnv,
   notes: string[],
@@ -141,6 +160,7 @@ function syncClaudePlugins(
     } else {
       try {
         execFileSync("claude", ["plugin", "marketplace", "add", source], {
+          cwd,
           env,
           stdio: "ignore",
           timeout: 30_000,
@@ -153,18 +173,21 @@ function syncClaudePlugins(
 
   for (const plugin of plugins) {
     const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
+    const args = ["plugin", "install", selector];
+    if (scope === "project") args.push("--scope", "project");
     if (dryRun) {
-      notes.push(`[dry-run] claude plugin install ${selector}`);
+      notes.push(`[dry-run] claude ${args.join(" ")}`);
     } else {
       try {
-        execFileSync("claude", ["plugin", "install", selector], {
+        execFileSync("claude", args, {
+          cwd,
           env,
           stdio: "ignore",
           timeout: 30_000,
         });
-        notes.push(`ensured Claude plugin: ${selector}`);
+        notes.push(`ensured Claude plugin (${scope}): ${selector}`);
       } catch {
-        notes.push(`warning: failed to install Claude plugin ${selector}`);
+        notes.push(`warning: failed to install Claude plugin (${scope}) ${selector}`);
       }
     }
   }
@@ -254,7 +277,6 @@ export function projectToHarnesses(options: {
     managedSkillNames,
     includeExternalSkills,
   );
-  // In dry-run, newly managed skills might not yet exist on disk; synthesize their canonical paths
   if (dryRun) {
     for (const name of managedSkillNames) {
       if (!canonicalSkills.has(name)) {
@@ -300,9 +322,8 @@ export function projectToHarnesses(options: {
 
     if (harness === "claude-code") {
       const notes: string[] = [];
-      syncClaudePlugins(claudePlugins, dryRun, env, notes);
+      syncClaudePlugins(claudePlugins, "user", undefined, dryRun, env, notes);
 
-      // Deduplicate against BOTH already-enabled Claude plugins and any newly declared claudePlugins
       const pluginOwnedSkills = getClaudePluginDeliveredSkills(paths.claudeDir, env);
       for (const cp of claudePlugins) {
         for (const s of cp.skillNames) pluginOwnedSkills.add(s);
@@ -313,7 +334,6 @@ export function projectToHarnesses(options: {
       for (const [name, target] of canonicalSkills.entries()) {
         if (pluginOwnedSkills.has(name)) {
           skippedPluginDups++;
-          // Also remove an existing ~/.claude/skills/<name> symlink pointing to ~/.agents/skills/<name> to eliminate duplicates
           const existingLink = join(paths.claudeSkillsDir, name);
           try {
             if (lstatSync(existingLink).isSymbolicLink()) {
@@ -363,7 +383,7 @@ export function projectToHarnesses(options: {
       results.push({
         harness,
         status: "synced",
-        notes: [`projected ${desiredClaudeCount(canonicalSkills)} skill symlink(s) to ${targetDir}.`],
+        notes: [`projected ${canonicalSkills.size} skill symlink(s) to ${targetDir}.`],
         linkChanges: changes,
       });
     }
@@ -372,8 +392,135 @@ export function projectToHarnesses(options: {
   return results;
 }
 
-function desiredClaudeCount(map: Map<string, string>): number {
-  return map.size;
+/**
+ * Project project-scoped skills using explicit harness capabilities:
+ * - Codex, Pi, OpenCode read `<repo>/.agents/skills/` natively (no duplicate symlinks created).
+ * - Claude Code and Cursor receive portable relative symlinks (`../../.agents/skills/<skill>`).
+ * - Hermes is global-only; skipped without creating unused `.hermes/skills/` folders.
+ */
+export function projectToProjectHarnesses(options: {
+  harnesses: readonly HarnessName[];
+  globalPaths: RuntimePaths;
+  projectPaths: ProjectPaths;
+  managedSkillNames: ReadonlySet<string>;
+  claudePlugins: readonly ResolvedClaudePlugin[];
+  state: SksyncState;
+  dryRun: boolean;
+  env?: NodeJS.ProcessEnv;
+}): { results: HarnessSyncResult[]; managedRelPaths: string[] } {
+  const {
+    harnesses,
+    globalPaths,
+    projectPaths,
+    managedSkillNames,
+    claudePlugins,
+    state,
+    dryRun,
+  } = options;
+  const env = options.env ?? process.env;
+
+  const projectSkills = new Map<string, string>();
+  for (const name of managedSkillNames) {
+    projectSkills.set(name, join(projectPaths.canonicalSkillsDir, name));
+  }
+
+  const managedRelPaths: string[] = [".sksync.state.json"];
+  for (const name of managedSkillNames) {
+    managedRelPaths.push(relative(projectPaths.projectRoot, join(projectPaths.canonicalSkillsDir, name)));
+  }
+
+  const results: HarnessSyncResult[] = [];
+  for (const harness of harnesses) {
+    const cap = PROJECT_HARNESS_CAPABILITIES[harness];
+    if (!cap.supportsProject) {
+      results.push({
+        harness,
+        status: "skipped",
+        notes: [`${harness} is global-only; skipped creating project-local folder.`],
+        linkChanges: [],
+      });
+      continue;
+    }
+
+    if (cap.readsAgentsSkillsNatively) {
+      results.push({
+        harness,
+        status: "native",
+        notes: [`${harness} reads .agents/skills natively (${projectSkills.size} managed skill(s)).`],
+        linkChanges: [],
+      });
+      continue;
+    }
+
+    if (harness === "claude-code") {
+      const notes: string[] = [];
+      syncClaudePlugins(claudePlugins, "project", projectPaths.projectRoot, dryRun, env, notes);
+
+      const pluginOwnedSkills = getClaudePluginDeliveredSkills(
+        globalPaths.claudeDir,
+        env,
+        projectPaths.claudeDir,
+      );
+      for (const cp of claudePlugins) {
+        for (const s of cp.skillNames) pluginOwnedSkills.add(s);
+      }
+
+      const desiredClaudeLinks = new Map<string, string>();
+      let skippedPluginDups = 0;
+      for (const [name, target] of projectSkills.entries()) {
+        if (pluginOwnedSkills.has(name)) {
+          skippedPluginDups++;
+          continue;
+        }
+        desiredClaudeLinks.set(name, target);
+      }
+
+      const { nextManaged, changes } = reconcileHarnessSymlinks({
+        harnessSkillsDir: projectPaths.claudeSkillsDir,
+        desiredLinks: desiredClaudeLinks,
+        previousManaged: state.harnessLinks["claude-code"] ?? {},
+        relativeTargets: true,
+        dryRun,
+      });
+      state.harnessLinks["claude-code"] = nextManaged;
+
+      for (const name of Object.keys(nextManaged)) {
+        managedRelPaths.push(relative(projectPaths.projectRoot, join(projectPaths.claudeSkillsDir, name)));
+      }
+      if (skippedPluginDups > 0) {
+        notes.push(`auto-skipped ${skippedPluginDups} skill(s) already provided by enabled Claude plugins.`);
+      }
+      results.push({
+        harness,
+        status: "synced",
+        notes,
+        linkChanges: changes,
+      });
+      continue;
+    }
+
+    if (harness === "cursor") {
+      const { nextManaged, changes } = reconcileHarnessSymlinks({
+        harnessSkillsDir: projectPaths.cursorSkillsDir,
+        desiredLinks: projectSkills,
+        previousManaged: state.harnessLinks.cursor ?? {},
+        relativeTargets: true,
+        dryRun,
+      });
+      state.harnessLinks.cursor = nextManaged;
+      for (const name of Object.keys(nextManaged)) {
+        managedRelPaths.push(relative(projectPaths.projectRoot, join(projectPaths.cursorSkillsDir, name)));
+      }
+      results.push({
+        harness,
+        status: "synced",
+        notes: [`projected ${projectSkills.size} relative symlink(s) to .cursor/skills.`],
+        linkChanges: changes,
+      });
+    }
+  }
+
+  return { results, managedRelPaths };
 }
 
 export function detectInstalledHarnesses(

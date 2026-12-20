@@ -104,7 +104,7 @@ export function validateConfig(raw: unknown): SksyncConfig {
   return config;
 }
 
-export function loadConfig(configPath: string): SksyncConfig {
+export function loadConfig(configPath: string, defaultHarnesses?: HarnessName[]): SksyncConfig {
   if (!existsSync(configPath)) {
     throw new Error(
       `Config not found at ${configPath}. Run "sksync init" to create one.`,
@@ -117,6 +117,19 @@ export function loadConfig(configPath: string): SksyncConfig {
     throw new Error(
       `Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
+  }
+  // Gracefully upgrade legacy partial `.sksync.json` overlays (missing version/harnesses/sources)
+  if (isRecord(parsed) && defaultHarnesses) {
+    const upgraded: Record<string, unknown> = {
+      version: parsed.version ?? 1,
+      harnesses: parsed.harnesses ?? defaultHarnesses,
+      sources: parsed.sources ?? [],
+      ...parsed,
+    };
+    if (upgraded.version === undefined) upgraded.version = 1;
+    if (upgraded.harnesses === undefined) upgraded.harnesses = defaultHarnesses;
+    if (upgraded.sources === undefined) upgraded.sources = [];
+    return validateConfig(upgraded);
   }
   return validateConfig(parsed);
 }

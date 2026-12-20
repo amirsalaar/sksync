@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
+import * as readline from "node:readline/promises";
 import {
-  findProjectConfig,
   loadConfig,
   loadLockfile,
   loadState,
-  mergeLayeredConfig,
   saveConfig,
   saveLockfile,
   saveState,
@@ -13,18 +13,32 @@ import {
 import { discoverRepo } from "./discovery";
 import { runDoctor } from "./doctor";
 import { materializeSource } from "./git";
-import { detectInstalledHarnesses, projectToHarnesses } from "./harnesses";
-import { reconcileCanonicalLinks } from "./linker";
-import { deriveAlias, resolvePaths, type RuntimePaths } from "./paths";
+import {
+  collectCanonicalSkillPaths,
+  detectInstalledHarnesses,
+  projectToHarnesses,
+  projectToProjectHarnesses,
+} from "./harnesses";
+import { reconcileCanonicalLinks, updateManagedGitignore } from "./linker";
+import {
+  deriveAlias,
+  findGitRoot,
+  findProjectManifest,
+  resolvePaths,
+  resolveProjectPaths,
+  type ProjectPaths,
+  type RuntimePaths,
+} from "./paths";
 import { resolveSources, sourceAliasFor, type DiscoveredSourceEntry } from "./resolver";
 import {
   ALL_HARNESSES,
   type HarnessName,
+  type InstallScope,
   type SksyncConfig,
   type SourceSpec,
 } from "./types";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const HELP = `sksync v${VERSION} - Symlink-first Agent Skills and plugin sync across AI coding harnesses.
 
@@ -32,13 +46,17 @@ Usage:
   sksync <command> [options]
 
 Commands:
-  init                       Create ~/.config/sksync/config.json with detected harnesses
+  init                       Create global config.json or project .sksync.json
   add <repo> [options]       Add a remote repo (owner/repo, git URL) or local path and sync
   remove <alias|repo>        Remove a source from config and prune its managed symlinks
-  sync [options]             Clone/resolve sources, link into ~/.agents/skills, project to harnesses
+  sync [options]             Clone/resolve sources, symlink skills, and project to harnesses
   update [alias]             Pull latest commits for remote sources, update lockfile, and sync
   list [--json]              Show configured sources, resolved skills, and managed symlinks
   doctor [--json]            Audit duplicates, broken symlinks, broken hooks, stale caches, budget
+
+Scope Options:
+  -g, --global               Target global scope (~/.config/sksync, ~/.agents/skills)
+  -p, --project              Target project scope (<repo>/.sksync.json, <repo>/.agents/skills)
 
 Options:
   --dry-run                  Preview all changes without mutating disk or lockfile
@@ -53,9 +71,9 @@ Options:
   --exclude <name>           Exclude skill name/glob (repeatable) for "add"
   --claude-plugins           Also install Claude-native plugins (hooks/agents/commands/MCP) for "add"
   --when-tag <t1,t2>         Gate added source behind machine tag(s)
-  --frozen-lockfile          Checkout exact commit SHAs from sksync.lock.json
+  --frozen-lockfile          Checkout exact commit SHAs from lockfile
   --offline                  Use cached local repo store without network calls
-  --no-sync                  With add/remove, update config.json only
+  --no-sync                  With add/remove, update config only
   --json                     Machine-readable JSON output
   -h, --help                 Show help
   -v, --version              Show version
@@ -96,6 +114,14 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       flags.add("--version");
       continue;
     }
+    if (arg === "-g" || arg === "--global") {
+      flags.add("--global");
+      continue;
+    }
+    if (arg === "-p" || arg === "--project") {
+      flags.add("--project");
+      continue;
+    }
     if (valueFlags.has(arg)) {
       const next = argv[i + 1];
       if (!next || next.startsWith("-")) {
@@ -126,9 +152,80 @@ function csvValues(values: Map<string, string[]>, key: string): string[] {
     .filter(Boolean);
 }
 
+async function promptScope(projectRoot: string): Promise<InstallScope> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (
+      await rl.question(
+        `Install scope: [p]roject (${basename(projectRoot)}/.agents/skills) or [g]lobal (~/.agents/skills)? [P/g] `,
+      )
+    )
+      .trim()
+      .toLowerCase();
+    if (answer === "g" || answer === "global") return "global";
+    return "project";
+  } finally {
+    rl.close();
+  }
+}
+
+async function resolveScope(options: {
+  command: string;
+  flags: ReadonlySet<string>;
+  cwd: string;
+  globalPaths: RuntimePaths;
+  env: NodeJS.ProcessEnv;
+  isInteractive?: boolean;
+}): Promise<{ scope: InstallScope; projectPaths: ProjectPaths | null }> {
+  const { command, flags, cwd, globalPaths, env } = options;
+  const wantGlobal = flags.has("--global");
+  const wantProject = flags.has("--project");
+
+  if (wantGlobal && wantProject) {
+    throw new Error("Cannot pass both --global (-g) and --project (-p).");
+  }
+
+  const gitRoot = findGitRoot(cwd, globalPaths.home, env);
+
+  if (wantGlobal) {
+    return { scope: "global", projectPaths: null };
+  }
+
+  if (wantProject) {
+    const root = gitRoot ?? cwd;
+    return { scope: "project", projectPaths: resolveProjectPaths(root) };
+  }
+
+  // Mutating commands: prompt on TTY inside a Git repo, fail clearly when non-interactive
+  if (command === "init" || command === "add" || command === "remove" || command === "rm") {
+    if (!gitRoot) {
+      return { scope: "global", projectPaths: null };
+    }
+    const interactive = options.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    if (interactive) {
+      const chosen = await promptScope(gitRoot);
+      return chosen === "project"
+        ? { scope: "project", projectPaths: resolveProjectPaths(gitRoot) }
+        : { scope: "global", projectPaths: null };
+    }
+    throw new Error(
+      `Inside Git repository "${basename(gitRoot)}" with no scope flag. Pass -p/--project or -g/--global.`,
+    );
+  }
+
+  // Non-interactive-friendly commands (sync, update, list, doctor): auto-select project if .sksync.json exists
+  const manifestRoot = findProjectManifest(cwd, globalPaths.home, env);
+  if (manifestRoot) {
+    return { scope: "project", projectPaths: resolveProjectPaths(manifestRoot) };
+  }
+  return { scope: "global", projectPaths: null };
+}
+
 export function runSync(
   paths: RuntimePaths,
   options: {
+    scope: InstallScope;
+    projectPaths: ProjectPaths | null;
     update: boolean;
     dryRun: boolean;
     offline: boolean;
@@ -141,11 +238,27 @@ export function runSync(
     configOverride?: SksyncConfig;
   },
 ): number {
-  const baseConfig = options.configOverride ?? loadConfig(paths.configPath);
-  const projectConfigPath = findProjectConfig(options.cwd);
-  const config = mergeLayeredConfig(baseConfig, projectConfigPath, options.cliTags);
-  const lock = loadLockfile(paths.lockPath);
-  const state = loadState(paths.statePath);
+  const env = options.env ?? process.env;
+  const isProject = options.scope === "project" && options.projectPaths !== null;
+  const activeConfigPath = isProject ? options.projectPaths!.configPath : paths.configPath;
+  const activeLockPath = isProject ? options.projectPaths!.lockPath : paths.lockPath;
+  const activeStatePath = isProject ? options.projectPaths!.statePath : paths.statePath;
+  const activeCanonicalDir = isProject
+    ? options.projectPaths!.canonicalSkillsDir
+    : paths.canonicalSkillsDir;
+
+  const baseConfig =
+    options.configOverride ??
+    loadConfig(activeConfigPath, isProject ? detectInstalledHarnesses(paths, env) : undefined);
+
+  const effectiveTags =
+    options.cliTags && options.cliTags.length > 0
+      ? [...new Set(options.cliTags)]
+      : [...(baseConfig.tags ?? [])];
+  const config: SksyncConfig = { ...baseConfig, tags: effectiveTags };
+
+  const lock = loadLockfile(activeLockPath);
+  const state = loadState(activeStatePath);
 
   const discoveredEntries: DiscoveredSourceEntry[] = [];
   const syncActions: Array<{ alias: string; repo: string; action: string; commit: string }> = [];
@@ -155,10 +268,13 @@ export function runSync(
     const shouldUpdate = options.update && (!options.onlyAlias || options.onlyAlias === alias);
     const materialized = materializeSource(spec, {
       reposDir: paths.reposDir,
+      checkoutsDir: paths.checkoutsDir,
       homeDir: paths.home,
       update: shouldUpdate,
       offline: options.offline,
       frozenLockfile: options.frozenLockfile,
+      // Project scope always uses immutable per-SHA worktrees so projects never clobber each other or global
+      pinCheckout: isProject || options.frozenLockfile,
       dryRun: options.dryRun,
       existingLock: lock.sources[alias],
     });
@@ -181,41 +297,77 @@ export function runSync(
 
   const resolved = resolveSources(config, discoveredEntries);
   const canonicalResult = reconcileCanonicalLinks({
-    canonicalDir: paths.canonicalSkillsDir,
+    canonicalDir: activeCanonicalDir,
     backupsDir: paths.backupsDir,
     desired: resolved.skills,
     previousManaged: state.canonicalLinks,
+    managedStoreRoot: paths.dataDir,
     dryRun: options.dryRun,
   });
   state.canonicalLinks = canonicalResult.nextManaged;
 
-  const harnessResults = projectToHarnesses({
-    harnesses: config.harnesses,
-    paths,
-    managedSkillNames: new Set(resolved.skills.map((s) => s.name)),
-    includeExternalSkills: config.projectExternalSkills ?? true,
-    claudePlugins: resolved.claudePlugins,
-    state,
-    dryRun: options.dryRun,
-    env: options.env,
-  });
+  const warnings = [...resolved.warnings];
+  let harnessResults;
+  let gitignoreUpdated = false;
+
+  if (isProject) {
+    // Warn immediately if any project skill shadows or duplicates a global skill
+    const globalSkills = collectCanonicalSkillPaths(paths.canonicalSkillsDir, new Set(), true);
+    for (const skill of resolved.skills) {
+      if (globalSkills.has(skill.name)) {
+        warnings.push(
+          `Skill "${skill.name}" is already active globally in ${paths.canonicalSkillsDir} (may duplicate or shadow across harnesses).`,
+        );
+      }
+    }
+
+    const projected = projectToProjectHarnesses({
+      harnesses: config.harnesses,
+      globalPaths: paths,
+      projectPaths: options.projectPaths!,
+      managedSkillNames: new Set(resolved.skills.map((s) => s.name)),
+      claudePlugins: resolved.claudePlugins,
+      state,
+      dryRun: options.dryRun,
+      env,
+    });
+    harnessResults = projected.results;
+    gitignoreUpdated = updateManagedGitignore(
+      options.projectPaths!.gitignorePath,
+      projected.managedRelPaths,
+      options.dryRun,
+    );
+  } else {
+    harnessResults = projectToHarnesses({
+      harnesses: config.harnesses,
+      paths,
+      managedSkillNames: new Set(resolved.skills.map((s) => s.name)),
+      includeExternalSkills: config.projectExternalSkills ?? true,
+      claudePlugins: resolved.claudePlugins,
+      state,
+      dryRun: options.dryRun,
+      env,
+    });
+  }
 
   if (!options.dryRun) {
-    saveLockfile(paths.lockPath, lock);
-    saveState(paths.statePath, state);
+    saveLockfile(activeLockPath, lock);
+    saveState(activeStatePath, state);
   }
 
   if (options.json) {
     console.log(
       JSON.stringify(
         {
+          scope: options.scope,
+          projectRoot: isProject ? options.projectPaths!.projectRoot : null,
           dryRun: options.dryRun,
-          projectOverlay: projectConfigPath,
           sources: syncActions,
           resolvedSkillCount: resolved.skills.length,
           conflicts: resolved.conflicts,
-          warnings: resolved.warnings,
+          warnings,
           canonicalChanges: canonicalResult.changes,
+          gitignoreUpdated,
           harnesses: harnessResults,
         },
         null,
@@ -226,7 +378,9 @@ export function runSync(
   }
 
   if (options.dryRun) console.log("[dry-run] No files or symlinks modified.");
-  if (projectConfigPath) console.log(`Project overlay: ${projectConfigPath}`);
+  console.log(
+    `Scope: ${options.scope}${isProject ? ` (${options.projectPaths!.projectRoot})` : ""}`,
+  );
 
   console.log(`\nSources (${syncActions.length}):`);
   for (const s of syncActions) {
@@ -239,8 +393,11 @@ export function runSync(
   const unchanged = canonicalResult.changes.filter((c) => c.action === "unchanged").length;
   const backedUp = canonicalResult.changes.filter((c) => c.action === "backed-up").length;
   console.log(
-    `\nCanonical root (${paths.canonicalSkillsDir}): ${resolved.skills.length} managed skill(s) [linked=${linked}, updated=${updated}, pruned=${pruned}, unchanged=${unchanged}${backedUp ? `, backed-up=${backedUp}` : ""}]`,
+    `\nCanonical root (${activeCanonicalDir}): ${resolved.skills.length} managed skill(s) [linked=${linked}, updated=${updated}, pruned=${pruned}, unchanged=${unchanged}${backedUp ? `, backed-up=${backedUp}` : ""}]`,
   );
+  if (isProject && gitignoreUpdated) {
+    console.log(`Updated managed block in ${options.projectPaths!.gitignorePath}`);
+  }
 
   if (resolved.conflicts.length > 0) {
     console.log(`\nSkill conflicts resolved (earlier source wins):`);
@@ -249,9 +406,9 @@ export function runSync(
     }
   }
 
-  if (resolved.warnings.length > 0) {
+  if (warnings.length > 0) {
     console.log(`\nWarnings:`);
-    for (const w of resolved.warnings) {
+    for (const w of warnings) {
       console.log(`  ! ${w}`);
     }
   }
@@ -272,11 +429,11 @@ export function runSync(
   return 0;
 }
 
-export function main(
+export async function main(
   argv: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
-): number {
+): Promise<number> {
   const parsed = parseArgs(argv);
   if (parsed.flags.has("--version")) {
     console.log(VERSION);
@@ -291,9 +448,21 @@ export function main(
   const dryRun = parsed.flags.has("--dry-run");
   const jsonOut = parsed.flags.has("--json");
 
+  const { scope, projectPaths } = await resolveScope({
+    command: parsed.command,
+    flags: parsed.flags,
+    cwd,
+    globalPaths: paths,
+    env,
+  });
+  const isProject = scope === "project" && projectPaths !== null;
+  const activeConfigPath = isProject ? projectPaths!.configPath : paths.configPath;
+  const activeLockPath = isProject ? projectPaths!.lockPath : paths.lockPath;
+  const activeStatePath = isProject ? projectPaths!.statePath : paths.statePath;
+
   if (parsed.command === "init") {
-    if (existsSync(paths.configPath) && !parsed.flags.has("--force")) {
-      console.log(`Config already exists at ${paths.configPath} (use --force to overwrite).`);
+    if (existsSync(activeConfigPath) && !parsed.flags.has("--force")) {
+      console.log(`Config already exists at ${activeConfigPath} (use --force to overwrite).`);
       return 0;
     }
     const requestedHarnesses = csvValues(parsed.values, "--harnesses");
@@ -313,13 +482,13 @@ export function main(
       tags: [],
       sources: [],
       exclude: [],
-      projectExternalSkills: true,
+      ...(isProject ? {} : { projectExternalSkills: true }),
     };
-    if (!dryRun) saveConfig(paths.configPath, config);
+    if (!dryRun) saveConfig(activeConfigPath, config);
     if (jsonOut) {
-      console.log(JSON.stringify({ configPath: paths.configPath, config }, null, 2));
+      console.log(JSON.stringify({ scope, configPath: activeConfigPath, config }, null, 2));
     } else {
-      console.log(`${dryRun ? "[dry-run] Would create" : "Created"} ${paths.configPath}`);
+      console.log(`${dryRun ? "[dry-run] Would create" : "Created"} ${activeConfigPath} (${scope})`);
       console.log(`Harnesses: ${harnesses.join(", ")}`);
     }
     return 0;
@@ -328,17 +497,17 @@ export function main(
   if (parsed.command === "add") {
     const repo = parsed.positionals[0];
     if (!repo) {
-      throw new Error('Usage: sksync add <owner/repo|git-url|local-path> [options]');
+      throw new Error("Usage: sksync add [-p|-g] <owner/repo|git-url|local-path> [options]");
     }
-    const config: SksyncConfig = existsSync(paths.configPath)
-      ? loadConfig(paths.configPath)
+    const config: SksyncConfig = existsSync(activeConfigPath)
+      ? loadConfig(activeConfigPath, isProject ? detectInstalledHarnesses(paths, env) : undefined)
       : {
           version: 1,
           harnesses: detectInstalledHarnesses(paths, env),
           tags: [],
           sources: [],
           exclude: [],
-          projectExternalSkills: true,
+          ...(isProject ? {} : { projectExternalSkills: true }),
         };
 
     const alias = parsed.values.get("--alias")?.[0] ?? deriveAlias(repo);
@@ -369,12 +538,14 @@ export function main(
       config.sources.push(spec);
     }
 
-    if (!dryRun) saveConfig(paths.configPath, config);
+    if (!dryRun) saveConfig(activeConfigPath, config);
     if (parsed.flags.has("--no-sync")) {
-      console.log(`Saved source "${alias}" (${repo}) to ${paths.configPath}`);
+      console.log(`Saved source "${alias}" (${repo}) to ${activeConfigPath} (${scope})`);
       return 0;
     }
     return runSync(paths, {
+      scope,
+      projectPaths,
       update: false,
       dryRun,
       offline: parsed.flags.has("--offline"),
@@ -389,22 +560,27 @@ export function main(
   if (parsed.command === "remove" || parsed.command === "rm") {
     const selector = parsed.positionals[0];
     if (!selector) {
-      throw new Error("Usage: sksync remove <alias|repo>");
+      throw new Error("Usage: sksync remove [-p|-g] <alias|repo>");
     }
-    const config = loadConfig(paths.configPath);
+    const config = loadConfig(
+      activeConfigPath,
+      isProject ? detectInstalledHarnesses(paths, env) : undefined,
+    );
     const before = config.sources.length;
     config.sources = config.sources.filter(
       (s) => sourceAliasFor(s) !== selector && s.repo !== selector,
     );
     if (config.sources.length === before) {
-      throw new Error(`Source "${selector}" not found in ${paths.configPath}`);
+      throw new Error(`Source "${selector}" not found in ${activeConfigPath}`);
     }
-    if (!dryRun) saveConfig(paths.configPath, config);
+    if (!dryRun) saveConfig(activeConfigPath, config);
     if (parsed.flags.has("--no-sync")) {
-      console.log(`Removed "${selector}" from ${paths.configPath}`);
+      console.log(`Removed "${selector}" from ${activeConfigPath} (${scope})`);
       return 0;
     }
     return runSync(paths, {
+      scope,
+      projectPaths,
       update: false,
       dryRun,
       offline: true,
@@ -419,6 +595,8 @@ export function main(
   if (parsed.command === "sync" || parsed.command === "update") {
     const cliTags = csvValues(parsed.values, "--tag");
     return runSync(paths, {
+      scope,
+      projectPaths,
       update: parsed.command === "update",
       dryRun,
       offline: parsed.flags.has("--offline"),
@@ -432,11 +610,15 @@ export function main(
   }
 
   if (parsed.command === "list" || parsed.command === "ls") {
-    const config = loadConfig(paths.configPath);
-    const lock = loadLockfile(paths.lockPath);
-    const state = loadState(paths.statePath);
+    const config = loadConfig(
+      activeConfigPath,
+      isProject ? detectInstalledHarnesses(paths, env) : undefined,
+    );
+    const lock = loadLockfile(activeLockPath);
+    const state = loadState(activeStatePath);
     const summary = {
-      configPath: paths.configPath,
+      scope,
+      configPath: activeConfigPath,
       harnesses: config.harnesses,
       tags: config.tags ?? [],
       sources: config.sources.map((s) => {
@@ -459,6 +641,7 @@ export function main(
       console.log(JSON.stringify(summary, null, 2));
       return 0;
     }
+    console.log(`Scope: ${summary.scope}`);
     console.log(`Config: ${summary.configPath}`);
     console.log(`Harnesses: ${summary.harnesses.join(", ")}`);
     console.log(`Active tags: ${summary.tags.join(", ") || "(none)"}`);
@@ -476,7 +659,10 @@ export function main(
   }
 
   if (parsed.command === "doctor") {
-    const report = runDoctor(paths, env);
+    const manifestRoot = parsed.flags.has("--global")
+      ? null
+      : findProjectManifest(cwd, paths.home, env);
+    const report = runDoctor(paths, env, manifestRoot);
     if (jsonOut) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -503,11 +689,10 @@ export function main(
 }
 
 if (import.meta.main) {
-  try {
-    const code = main();
-    process.exit(code);
-  } catch (error) {
-    console.error(`sksync error: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
-  }
+  main()
+    .then((code) => process.exit(code))
+    .catch((error) => {
+      console.error(`sksync error: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(1);
+    });
 }

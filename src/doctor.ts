@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseSkillFrontmatter } from "./discovery";
 import { getClaudePluginDeliveredSkills } from "./harnesses";
-import type { RuntimePaths } from "./paths";
+import { resolveProjectPaths, type RuntimePaths } from "./paths";
 import type { DoctorIssue, DoctorReport } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -191,6 +192,7 @@ function scanStaleClaudeCaches(claudeDir: string, issues: DoctorIssue[]): void {
 export function runDoctor(
   paths: RuntimePaths,
   env: NodeJS.ProcessEnv = process.env,
+  projectRoot?: string | null,
 ): DoctorReport {
   const issues: DoctorIssue[] = [];
   const canonicalNames = new Set<string>();
@@ -285,6 +287,62 @@ export function runDoctor(
         message: `Hermes config.yaml does not list ${paths.canonicalSkillsDir} in skills.external_dirs.`,
         fix: `Run "sksync sync" with "hermes" enabled in config.json.`,
       });
+    }
+  }
+
+  // 8. Optional project-scope checks when run inside a repository with .sksync.json
+  if (projectRoot && existsSync(join(projectRoot, ".sksync.json"))) {
+    const projectPaths = resolveProjectPaths(projectRoot);
+    scanBrokenSymlinks(projectPaths.canonicalSkillsDir, "project", issues);
+    scanBrokenSymlinks(projectPaths.claudeSkillsDir, "project:claude-code", issues);
+    scanBrokenSymlinks(projectPaths.cursorSkillsDir, "project:cursor", issues);
+
+    if (existsSync(projectPaths.canonicalSkillsDir)) {
+      for (const entry of readdirSync(projectPaths.canonicalSkillsDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+        if (entry.name.startsWith(".") || entry.name.startsWith("_")) continue;
+        const skillPath = join(projectPaths.canonicalSkillsDir, entry.name);
+        if (!existsSync(join(skillPath, "SKILL.md"))) continue;
+
+        if (canonicalNames.has(entry.name)) {
+          issues.push({
+            severity: "warn",
+            code: "PROJECT_GLOBAL_DUPLICATE",
+            harness: "project",
+            path: skillPath,
+            message: `Skill "${entry.name}" exists in BOTH project (.agents/skills) and global (~/.agents/skills).`,
+            fix: `Keep it in one scope only (remove from global config or project .sksync.json).`,
+          });
+        }
+
+        // Warn if a sksync-managed absolute symlink is accidentally tracked in Git
+        try {
+          if (lstatSync(skillPath).isSymbolicLink()) {
+            const rawTarget = readlinkSync(skillPath);
+            if (rawTarget.startsWith(paths.dataDir)) {
+              const rel = relative(projectPaths.projectRoot, skillPath);
+              const tracked = execFileSync("git", ["ls-files", "--", rel], {
+                cwd: projectPaths.projectRoot,
+                env,
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "ignore"],
+              }).trim();
+              if (tracked) {
+                issues.push({
+                  severity: "warn",
+                  code: "MANAGED_SYMLINK_TRACKED",
+                  harness: "project",
+                  path: skillPath,
+                  message: `sksync-managed symlink "${rel}" is tracked in Git (points to a local machine path).`,
+                  fix: `Run "git rm --cached ${rel}" and re-run "sksync sync -p" to keep it gitignored.`,
+                });
+              }
+            }
+          }
+        } catch {
+          // Non-fatal outside readable git index
+        }
+      }
     }
   }
 

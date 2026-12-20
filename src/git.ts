@@ -9,12 +9,6 @@ export type NormalizedRepo =
 
 /**
  * Normalize a source repo specifier into either a local directory or a git clone URL.
- * Supports:
- *   - "owner/repo" (GitHub shorthand -> https://github.com/owner/repo.git)
- *   - "git@github.com:owner/repo.git"
- *   - "https://github.com/owner/repo[.git]"
- *   - "file:///path/to/repo"
- *   - "/abs/path" or "./rel/path" or "~/path" (local checkout or local bare git repo)
  */
 export function normalizeRepo(repo: string, homeDir: string): NormalizedRepo {
   const trimmed = repo.trim();
@@ -71,7 +65,6 @@ export function normalizeRepo(repo: string, homeDir: string): NormalizedRepo {
 }
 
 function classifyLocalOrGit(absPath: string): NormalizedRepo {
-  // Treat bare git repos (*.git or HEAD+objects without working tree) as remote git URLs so tests & bare mirrors clone into repo store.
   const isBareRepo =
     existsSync(join(absPath, "HEAD")) &&
     existsSync(join(absPath, "objects")) &&
@@ -106,10 +99,14 @@ function runGit(args: string[], cwd?: string): string {
 
 export type MaterializeOptions = {
   reposDir: string;
+  /** Optional directory for immutable per-SHA worktree checkouts (prevents cross-project lockfile drift). */
+  checkoutsDir?: string;
   homeDir: string;
   update: boolean;
   offline: boolean;
   frozenLockfile: boolean;
+  /** When true, materialize an immutable per-SHA checkout instead of symlinking into the shared working tree. */
+  pinCheckout?: boolean;
   dryRun: boolean;
   existingLock?: LockSourceEntry;
 };
@@ -119,6 +116,44 @@ export type MaterializedSource = {
   lockEntry: LockSourceEntry;
   action: "cloned" | "updated" | "cached" | "local";
 };
+
+function ensurePinnedWorktree(options: {
+  repoDir: string;
+  checkoutsDir: string;
+  cacheKey: string;
+  commit: string;
+  sparsePaths?: string[];
+  offline: boolean;
+}): string {
+  const { repoDir, checkoutsDir, cacheKey, commit, sparsePaths, offline } = options;
+  const checkoutPath = join(checkoutsDir, cacheKey, commit);
+  if (existsSync(join(checkoutPath, ".git"))) {
+    return checkoutPath;
+  }
+
+  // Ensure the commit exists locally inside the shared object store
+  try {
+    runGit(["cat-file", "-e", `${commit}^{commit}`], repoDir);
+  } catch {
+    if (offline) {
+      throw new Error(`Commit ${commit} is not cached in ${repoDir} and --offline was set.`);
+    }
+    runGit(["fetch", "--depth", "1", "origin", commit], repoDir);
+  }
+
+  mkdirSync(dirname(checkoutPath), { recursive: true });
+  const hasSparse = Boolean(sparsePaths && sparsePaths.length > 0);
+  const wtArgs = ["worktree", "add", "--detach"];
+  if (hasSparse) wtArgs.push("--no-checkout");
+  wtArgs.push(checkoutPath, commit);
+  runGit(wtArgs, repoDir);
+
+  if (hasSparse) {
+    runGit(["sparse-checkout", "set", "--cone", ...sparsePaths!], checkoutPath);
+    runGit(["checkout", "--detach", commit], checkoutPath);
+  }
+  return checkoutPath;
+}
 
 export function materializeSource(
   spec: SourceSpec,
@@ -153,19 +188,30 @@ export function materializeSource(
   }
 
   const dest = join(options.reposDir, normalized.cacheKey);
-  const pinnedCommit = options.frozenLockfile ? options.existingLock?.commit : undefined;
+  const usePinned = Boolean(options.pinCheckout && options.checkoutsDir);
+  const lockedCommit =
+    options.existingLock?.commit && options.existingLock.commit !== "pending"
+      ? options.existingLock.commit
+      : undefined;
+  // Project scope pins to existingLock unless --update is explicitly requested
+  const pinnedCommit =
+    options.frozenLockfile || (usePinned && !options.update) ? lockedCommit : undefined;
   const alreadyCloned = existsSync(join(dest, ".git"));
 
   if (options.dryRun && !alreadyCloned) {
+    const previewPath =
+      usePinned && pinnedCommit
+        ? join(options.checkoutsDir!, normalized.cacheKey, pinnedCommit)
+        : dest;
     return {
-      localPath: dest,
+      localPath: previewPath,
       action: "cloned",
       lockEntry: {
         repo: spec.repo,
         url: normalized.url,
         ref: spec.ref,
-        commit: pinnedCommit ?? options.existingLock?.commit ?? "pending",
-        localPath: dest,
+        commit: pinnedCommit ?? "pending",
+        localPath: previewPath,
         updatedAt: new Date().toISOString(),
       },
     };
@@ -193,34 +239,86 @@ export function materializeSource(
       runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths!], dest);
     }
 
-    const targetRef = pinnedCommit ?? (spec.ref && /^[0-9a-f]{7,40}$/i.test(spec.ref) ? spec.ref : undefined);
-    if (targetRef) {
+    const targetRef =
+      pinnedCommit ?? (spec.ref && /^[0-9a-f]{7,40}$/i.test(spec.ref) ? spec.ref : undefined);
+    if (targetRef && !usePinned) {
       runGit(["fetch", "--depth", "1", "origin", targetRef], dest);
       runGit(["checkout", "--detach", targetRef], dest);
     }
     action = "cloned";
-  } else if (options.update || pinnedCommit) {
+  } else if (options.update || (!usePinned && pinnedCommit)) {
     if (!options.offline) {
-      if (spec.sparsePaths && spec.sparsePaths.length > 0) {
+      if (spec.sparsePaths && spec.sparsePaths.length > 0 && !usePinned) {
         runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths], dest);
       }
-      if (pinnedCommit) {
+      if (!usePinned && pinnedCommit) {
         runGit(["fetch", "--depth", "1", "origin", pinnedCommit], dest);
         runGit(["checkout", "--detach", pinnedCommit], dest);
         action = "updated";
       } else if (spec.ref) {
         runGit(["fetch", "--depth", "1", "origin", spec.ref], dest);
-        runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+        if (!usePinned) runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
         action = "updated";
       } else {
         runGit(["fetch", "--depth", "1", "origin", "HEAD"], dest);
-        runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+        if (!usePinned) runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
         action = "updated";
       }
     }
   }
 
-  const commit = runGit(["rev-parse", "HEAD"], dest);
+  // Determine target commit SHA for immutable checkout (project scope) or HEAD (global scope)
+  let resolvedCommit: string;
+  if (usePinned) {
+    if (pinnedCommit) {
+      resolvedCommit = pinnedCommit;
+    } else if (options.update && !options.offline) {
+      resolvedCommit = runGit(["rev-parse", "FETCH_HEAD"], dest);
+    } else if (spec.ref && /^[0-9a-f]{7,40}$/i.test(spec.ref)) {
+      resolvedCommit = spec.ref;
+    } else {
+      resolvedCommit = runGit(["rev-parse", "HEAD"], dest);
+    }
+
+    if (options.dryRun) {
+      const previewPath = join(options.checkoutsDir!, normalized.cacheKey, resolvedCommit);
+      return {
+        localPath: previewPath,
+        action,
+        lockEntry: {
+          repo: spec.repo,
+          url: normalized.url,
+          ref: spec.ref,
+          commit: resolvedCommit,
+          localPath: previewPath,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    }
+
+    const checkoutPath = ensurePinnedWorktree({
+      repoDir: dest,
+      checkoutsDir: options.checkoutsDir!,
+      cacheKey: normalized.cacheKey,
+      commit: resolvedCommit,
+      sparsePaths: spec.sparsePaths,
+      offline: options.offline,
+    });
+    return {
+      localPath: checkoutPath,
+      action,
+      lockEntry: {
+        repo: spec.repo,
+        url: normalized.url,
+        ref: spec.ref,
+        commit: resolvedCommit,
+        localPath: checkoutPath,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  resolvedCommit = runGit(["rev-parse", "HEAD"], dest);
   return {
     localPath: dest,
     action,
@@ -228,7 +326,7 @@ export function materializeSource(
       repo: spec.repo,
       url: normalized.url,
       ref: spec.ref,
-      commit,
+      commit: resolvedCommit,
       localPath: dest,
       updatedAt: new Date().toISOString(),
     },

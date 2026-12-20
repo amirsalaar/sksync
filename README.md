@@ -55,13 +55,22 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 
 | Command | Description |
 | --- | --- |
-| `sksync init [--harnesses ...]` | Create `~/.config/sksync/config.json` |
-| `sksync add <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync |
-| `sksync remove <alias\|repo>` | Remove a source and prune its managed symlinks |
-| `sksync sync [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
-| `sksync update [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
-| `sksync list [--json]` | Display sources, pinned SHAs, and managed symlinks |
-| `sksync doctor [--json]` | Audit broken symlinks, duplicates, broken hooks, stale caches, and prompt budget |
+| `sksync init [-p\|-g] [--harnesses ...]` | Create global `config.json` or project `.sksync.json` |
+| `sksync add [-p\|-g] <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync |
+| `sksync remove [-p\|-g] <alias\|repo>` | Remove a source and prune its managed symlinks |
+| `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
+| `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
+| `sksync list [-p\|-g] [--json]` | Display sources, pinned SHAs, and managed symlinks |
+| `sksync doctor [-p\|-g] [--json]` | Audit broken symlinks, duplicates (including project vs global), broken hooks, stale caches, and prompt budget |
+
+### Global vs. Project Scope (`-g` / `-p`)
+
+- **Shared repo store (`~/.local/share/sksync/repos/`):** Each remote repo is cloned once per machine.
+- **Immutable per-SHA checkouts (`~/.local/share/sksync/checkouts/<repo>/<sha>/`):** Project scope (and `--frozen-lockfile`) symlinks into immutable Git worktrees so two projects pinning different commits never mutate each other or global skills.
+- **Project scope (`-p` / `--project`):** Writes `<repo>/.sksync.json`, `<repo>/.sksync.lock.json`, and gitignored `<repo>/.sksync.state.json`. Maintains a delimited `# sksync-managed:start/end` block in `<repo>/.gitignore` covering only managed symlinks so hand-authored skills stay tracked. Uses portable relative links (`../../.agents/skills/<skill>`) for Claude Code and Cursor; Codex, Pi, and OpenCode read `.agents/skills/` natively; Hermes is global-only and skipped cleanly.
+- **Automatic scope selection:**
+  - Inside a Git repo without `-p`/`-g`, `init`/`add`/`remove` prompt interactively (`[P/g]`) on a TTY and fail clearly in non-interactive shells/CI.
+  - `sync`/`update`/`list`/`doctor` automatically target project scope when `<repo>/.sksync.json` exists (pass `-g` to force global).
 
 ## Configuration
 
