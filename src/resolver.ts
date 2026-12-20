@@ -126,11 +126,13 @@ export function resolveSources(
       }
       const existing = chosenSkills.get(candidate.name);
       if (existing) {
-        conflicts.push({
-          skillName: candidate.name,
-          winnerSource: existing.sourceAlias,
-          skippedSource: alias,
-        });
+        if (existing.sourceAlias !== alias) {
+          conflicts.push({
+            skillName: candidate.name,
+            winnerSource: existing.sourceAlias,
+            skippedSource: alias,
+          });
+        }
         continue;
       }
       chosenSkills.set(candidate.name, {

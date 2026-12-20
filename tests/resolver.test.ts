@@ -70,4 +70,40 @@ describe("resolveSources", () => {
     ]);
     expect(res.claudePlugins.map((p) => p.pluginName)).toEqual(["ac-core", "pp-dev"]);
   });
+
+  test("suppresses self-conflict notices when one source lists the same skill as both plugin and standalone", () => {
+    const config: SksyncConfig = {
+      version: 1,
+      harnesses: ["codex"],
+      sources: [{ alias: "emil", repo: "emilkowalski/skills" }],
+    };
+    const skillObj = {
+      name: "animate",
+      description: "Animation skill",
+      dirPath: "/repos/emil/skills/animate",
+      relPath: "skills/animate",
+      plugin: "emil",
+      lineCount: 20,
+    };
+    const discovered: DiscoveredRepo = {
+      marketplaceName: "emilkowalski",
+      rootPath: "/repos/emil",
+      plugins: [
+        {
+          name: "emil",
+          dirPath: "/repos/emil",
+          relPath: ".",
+          skills: [skillObj],
+          hasClaudeNative: false,
+          hasMcp: false,
+        },
+      ],
+      standaloneSkills: [{ ...skillObj, plugin: null }],
+      profiles: {},
+    };
+
+    const res = resolveSources(config, [{ spec: config.sources[0]!, alias: "emil", discovered }]);
+    expect(res.skills.map((s) => s.name)).toEqual(["animate"]);
+    expect(res.conflicts).toEqual([]);
+  });
 });
