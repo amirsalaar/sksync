@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Verify tag matches package.json version
+        run: |
+          PKG_VER="$(bun -p "require('./package.json').version")"
+          if [ "v${PKG_VER}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VER}" >&2
+            exit 1
+          fi
+
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun test
+
+      - name: Build Linux x64 binary and checksum
+        run: |
+          bun build --compile src/cli.ts --outfile dist/sksync-linux-x64
+          (cd dist && sha256sum sksync-linux-x64 > checksums.txt)
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/sksync-linux-x64 \
+            dist/checksums.txt \
+            --title "sksync ${GITHUB_REF_NAME}" \
+            --generate-notes

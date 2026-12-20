@@ -62,6 +62,7 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 | `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
 | `sksync list [-p\|-g] [--json]` | Display sources, pinned SHAs, and managed symlinks |
 | `sksync doctor [-p\|-g] [--json]` | Audit broken symlinks, duplicates (including project vs global), broken hooks, stale caches, and prompt budget |
+| `sksync self-update [--ref <tag\|main>]` | Preflight-check and update global `sksync` to the latest GitHub Release (with automatic rollback on failure) |
 
 ### Global vs. Project Scope (`-g` / `-p`)
 

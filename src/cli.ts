@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import pkg from "../package.json";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import * as readline from "node:readline/promises";
@@ -31,6 +32,11 @@ import {
 } from "./paths";
 import { resolveSources, sourceAliasFor, type DiscoveredSourceEntry } from "./resolver";
 import {
+  checkForUpdateNotice,
+  runSelfUpdate,
+  shouldCheckForUpdates,
+} from "./update";
+import {
   ALL_HARNESSES,
   type HarnessName,
   type InstallScope,
@@ -38,7 +44,7 @@ import {
   type SourceSpec,
 } from "./types";
 
-const VERSION = "0.2.0";
+const VERSION = pkg.version;
 
 const HELP = `sksync v${VERSION} - Symlink-first Agent Skills and plugin sync across AI coding harnesses.
 
@@ -53,6 +59,7 @@ Commands:
   update [alias]             Pull latest commits for remote sources, update lockfile, and sync
   list [--json]              Show configured sources, resolved skills, and managed symlinks
   doctor [--json]            Audit duplicates, broken symlinks, broken hooks, stale caches, budget
+  self-update [--ref <ref>]  Update global sksync to the latest GitHub Release (or explicit ref)
 
 Scope Options:
   -g, --global               Target global scope (~/.config/sksync, ~/.agents/skills)
@@ -439,9 +446,17 @@ export async function main(
     console.log(VERSION);
     return 0;
   }
-  if (parsed.flags.has("--help") || parsed.command === "help") {
+  if (parsed.command === "help" || parsed.flags.has("--help")) {
     console.log(HELP);
     return 0;
+  }
+
+  if (parsed.command === "self-update") {
+    return await runSelfUpdate({
+      currentVersion: VERSION,
+      explicitRef: parsed.values.get("--ref")?.[0],
+      env,
+    });
   }
 
   const paths = resolvePaths(env);
@@ -689,8 +704,25 @@ export async function main(
 }
 
 if (import.meta.main) {
-  main()
-    .then((code) => process.exit(code))
+  const argv = process.argv.slice(2);
+  const parsed = parseArgs(argv);
+  const checkPromise = shouldCheckForUpdates({
+    command: parsed.command,
+    flags: parsed.flags,
+    env: process.env,
+  })
+    ? checkForUpdateNotice({ currentVersion: VERSION, env: process.env })
+    : Promise.resolve(null);
+
+  main(argv)
+    .then(async (code) => {
+      const notice = await Promise.race([
+        checkPromise,
+        new Promise<null>((r) => setTimeout(() => r(null), 200)),
+      ]);
+      if (notice) console.error(notice);
+      process.exit(code);
+    })
     .catch((error) => {
       console.error(`sksync error: ${error instanceof Error ? error.message : String(error)}`);
       process.exit(1);

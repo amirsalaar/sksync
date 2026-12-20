@@ -9,6 +9,7 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "resolveJsonModule": true,
     "types": ["bun"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"]
