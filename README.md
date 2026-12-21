@@ -15,7 +15,7 @@ Teams running multiple coding agents hit the same four problems:
 
 ![sksync high-level architecture](docs/architecture.svg)
 
-*Each remote repository is shallow-cloned once into `~/.local/share/sksync/repos` with its commit SHA pinned in `sksync.lock.json`, then symlinked into the single canonical `~/.agents/skills` root (earlier sources win on name conflicts; existing non-symlink directories are backed up before replacing; unmanaged third-party skills are preserved). Codex and Pi read `~/.agents/skills` natively, Hermes adds it via `skills.external_dirs` without touching bundled defaults, and Claude Code skips or prunes symlinks for any skill already delivered by an enabled Claude plugin.*
+*Each remote repository is shallow-cloned once into `~/.local/share/sksync/repos` with its commit SHA pinned in `sksync.lock.json`, then symlinked into the single canonical `~/.agents/skills` root (earlier sources win on name conflicts; existing non-symlink directories are backed up before replacing; unmanaged third-party skills are preserved). Codex, Pi, and OpenCode read `~/.agents/skills` natively, Hermes adds it via `skills.external_dirs` without touching bundled defaults, Antigravity registers it in `~/.gemini/config/skills.json`, and Claude Code skips or prunes symlinks for any skill already delivered by an enabled Claude plugin.*
 
 ## Quickstart
 
@@ -73,6 +73,10 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 
 ### Global vs. Project Scope (`-g` / `-p`)
 
+![sksync global vs project scope and immutable per-SHA worktrees](docs/project-vs-global.svg)
+
+*Global sync links directly from the shared repo store into `~/.agents/skills`, while project scope (`-p`) and `--frozen-lockfile` link into immutable detached worktrees per commit SHA so two repos pinning different versions never clobber each other or global skills. `.sksync.state.json` and sksync-managed symlinks are kept in a delimited `# sksync-managed` `.gitignore` block so hand-authored repo skills stay tracked.*
+
 - **Shared repo store (`~/.local/share/sksync/repos/`):** Each remote repo is cloned once per machine.
 - **Immutable per-SHA checkouts (`~/.local/share/sksync/checkouts/<repo>/<sha>/`):** Project scope (and `--frozen-lockfile`) symlinks into immutable Git worktrees so two projects pinning different commits never mutate each other or global skills.
 - **Project scope (`-p` / `--project`):** Writes `<repo>/.sksync.json`, `<repo>/.sksync.lock.json`, and gitignored `<repo>/.sksync.state.json`. Maintains a delimited `# sksync-managed:start/end` block in `<repo>/.gitignore` covering only managed symlinks so hand-authored skills stay tracked. Uses portable relative links (`../../.agents/skills/<skill>`) for Claude Code and Cursor; Codex, Pi, and OpenCode read `.agents/skills/` natively; Hermes is global-only and skipped cleanly.
@@ -119,6 +123,12 @@ Global config lives at `~/.config/sksync/config.json`. Any repository can add a 
 ### Conflict precedence
 
 Sources are evaluated in order. If two sources ship a skill with the same name (for example `prd`), the earlier source wins deterministically and `sksync` prints the conflict notice.
+
+## Cross-Harness Native Plugins & Deduplication
+
+![sksync cross-harness native plugin routing and deduplication](docs/native-plugin-dedup.svg)
+
+*When opting into native plugins (`--claude-plugins`, `--antigravity-plugins`, `--codex-plugins`, or `nativePlugins`), `sksync` inspects each plugin's actual per-harness payload. Skill-only wrappers are never registered natively for Antigravity or Codex (`~/.agents/skills` serves them once). Claude Code skips/prunes duplicate symlinks in `~/.claude/skills`, Antigravity registers `plugins.json` and automatically adds plugin skill names to `exclude` in `skills.json`, and Codex reports shadowed skill names without editing `~/.codex/config.toml`.*
 
 ## Dual-Purpose Marketplace Compatibility
 
