@@ -16,8 +16,13 @@ jobs:
         include:
           - os: ubuntu-latest
             asset: sksync-linux-x64
+            target: ""
           - os: macos-latest
             asset: sksync-darwin-arm64
+            target: ""
+          - os: ubuntu-latest
+            asset: sksync-darwin-x64
+            target: "--target=bun-darwin-x64"
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -44,10 +49,11 @@ jobs:
         run: bun run typecheck
 
       - name: Test
+        if: matrix.target == ''
         run: bun test
 
       - name: Build binary
-        run: bun build --compile src/cli.ts --outfile "dist/${{ matrix.asset }}"
+        run: bun build --compile ${{ matrix.target }} src/cli.ts --outfile "dist/${{ matrix.asset }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -69,8 +75,8 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          chmod +x sksync-linux-x64 sksync-darwin-arm64
-          sha256sum sksync-linux-x64 sksync-darwin-arm64 > checksums.txt
+          chmod +x sksync-linux-x64 sksync-darwin-arm64 sksync-darwin-x64
+          sha256sum sksync-linux-x64 sksync-darwin-arm64 sksync-darwin-x64 > checksums.txt
 
       - name: Create GitHub Release
         env:
@@ -80,6 +86,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             dist/sksync-linux-x64 \
             dist/sksync-darwin-arm64 \
+            dist/sksync-darwin-x64 \
             dist/checksums.txt \
             --title "sksync ${GITHUB_REF_NAME}" \
             --generate-notes
