@@ -22,6 +22,8 @@ function makeDiscovered(name: string, skills: string[], pluginName?: string): Di
             relPath: `plugins/${pluginName}`,
             skills: skillObjs,
             hasClaudeNative: true,
+            hasAntigravityNonSkill: false,
+            hasCodexNonSkill: false,
             hasMcp: false,
           },
         ]
@@ -95,6 +97,8 @@ describe("resolveSources", () => {
           relPath: ".",
           skills: [skillObj],
           hasClaudeNative: false,
+          hasAntigravityNonSkill: false,
+          hasCodexNonSkill: false,
           hasMcp: false,
         },
       ],

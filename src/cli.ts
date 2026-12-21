@@ -77,6 +77,8 @@ Options:
   --skill <name>             Include skill name/glob (repeatable) for "add"
   --exclude <name>           Exclude skill name/glob (repeatable) for "add"
   --claude-plugins           Also install Claude-native plugins (hooks/agents/commands/MCP) for "add"
+  --antigravity-plugins      Register non-skill Antigravity plugins in plugins.json (auto-excluded from skills.json)
+  --codex-plugins            Install opted-in non-skill Codex plugins (skips skill-only packs)
   --when-tag <t1,t2>         Gate added source behind machine tag(s)
   --frozen-lockfile          Checkout exact commit SHAs from lockfile
   --offline                  Use cached local repo store without network calls
@@ -341,6 +343,8 @@ export function runSync(
       projectPaths: options.projectPaths!,
       managedSkillNames: new Set(resolved.skills.map((s) => s.name)),
       claudePlugins: resolved.claudePlugins,
+      antigravityPlugins: resolved.antigravityPlugins,
+      codexPlugins: resolved.codexPlugins,
       state,
       dryRun: options.dryRun,
       env,
@@ -358,6 +362,8 @@ export function runSync(
       managedSkillNames: new Set(resolved.skills.map((s) => s.name)),
       includeExternalSkills: config.projectExternalSkills ?? true,
       claudePlugins: resolved.claudePlugins,
+      antigravityPlugins: resolved.antigravityPlugins,
+      codexPlugins: resolved.codexPlugins,
       state,
       dryRun: options.dryRun,
       env,
@@ -550,6 +556,13 @@ export async function main(
     if (exclude.length > 0) spec.exclude = exclude;
     if (whenTags.length > 0) spec.whenTags = whenTags;
     if (parsed.flags.has("--claude-plugins")) spec.claudePlugins = true;
+    if (parsed.flags.has("--antigravity-plugins") || parsed.flags.has("--codex-plugins")) {
+      spec.nativePlugins = {
+        ...(spec.nativePlugins ?? {}),
+        ...(parsed.flags.has("--antigravity-plugins") ? { antigravity: true } : {}),
+        ...(parsed.flags.has("--codex-plugins") ? { codex: true } : {}),
+      };
+    }
 
     const existingIdx = config.sources.findIndex(
       (s) => sourceAliasFor(s) === alias || s.repo === repo,

@@ -63,6 +63,22 @@
               { "type": "array", "items": { "type": "string" } }
             ]
           },
+          "nativePlugins": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Per-harness native plugin opt-in. Set a harness to true to register only plugins with non-skill components (hooks, MCP, rules, agents, scripts).",
+            "properties": {
+              "claude": {
+                "oneOf": [{ "type": "boolean" }, { "type": "array", "items": { "type": "string" } }]
+              },
+              "antigravity": {
+                "oneOf": [{ "type": "boolean" }, { "type": "array", "items": { "type": "string" } }]
+              },
+              "codex": {
+                "oneOf": [{ "type": "boolean" }, { "type": "array", "items": { "type": "string" } }]
+              }
+            }
+          },
           "whenTags": {
             "type": "array",
             "items": { "type": "string" },

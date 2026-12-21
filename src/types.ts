@@ -19,6 +19,12 @@ export const ALL_HARNESSES: readonly HarnessName[] = [
   "antigravity",
 ] as const;
 
+export type NativePluginsConfig = {
+  claude?: string[] | boolean;
+  antigravity?: string[] | boolean;
+  codex?: string[] | boolean;
+};
+
 export type SourceSpec = {
   /** Short alias for referencing this source (defaults to repo name). */
   alias?: string;
@@ -38,6 +44,8 @@ export type SourceSpec = {
   exclude?: string[];
   /** Whether to also install matching Claude plugins via `claude plugin` for hooks/agents/commands/MCPs. */
   claudePlugins?: string[] | boolean;
+  /** Per-harness native plugin opt-in (only installs plugins with non-skill components when set to true). */
+  nativePlugins?: NativePluginsConfig;
   /** Optional machine tags that gate this source (always active when omitted). */
   whenTags?: string[];
 };
@@ -63,6 +71,8 @@ export type MarketplaceProfile = {
   skills?: string[];
   exclude?: string[];
   claudePlugins?: string[];
+  antigravityPlugins?: string[];
+  codexPlugins?: string[];
 };
 
 export type DiscoveredSkill = {
@@ -86,6 +96,8 @@ export type DiscoveredPlugin = {
   relPath: string;
   skills: DiscoveredSkill[];
   hasClaudeNative: boolean;
+  hasAntigravityNonSkill: boolean;
+  hasCodexNonSkill: boolean;
   hasMcp: boolean;
 };
 
@@ -114,6 +126,21 @@ export type ResolvedClaudePlugin = {
   skillNames: string[];
 };
 
+export type ResolvedAntigravityPlugin = {
+  marketplaceName: string | null;
+  pluginName: string;
+  dirPath: string;
+  skillNames: string[];
+};
+
+export type ResolvedCodexPlugin = {
+  marketplaceName: string;
+  marketplaceSource: string;
+  pluginName: string;
+  skillNames: string[];
+  hasNonSkill: boolean;
+};
+
 export type ConflictNotice = {
   skillName: string;
   winnerSource: string;
@@ -123,6 +150,8 @@ export type ConflictNotice = {
 export type ResolutionResult = {
   skills: ResolvedSkill[];
   claudePlugins: ResolvedClaudePlugin[];
+  antigravityPlugins: ResolvedAntigravityPlugin[];
+  codexPlugins: ResolvedCodexPlugin[];
   conflicts: ConflictNotice[];
   warnings: string[];
 };
@@ -152,6 +181,8 @@ export type SksyncState = {
   canonicalLinks: Record<string, ManagedLinkRecord>;
   /** Managed symlinks per harness (e.g. "claude-code" -> { skillName: targetPath }) */
   harnessLinks: Record<string, Record<string, string>>;
+  /** Managed plugin directory paths registered in Antigravity plugins.json */
+  antigravityPluginPaths?: string[];
 };
 
 export type DoctorSeverity = "error" | "warn" | "info";

@@ -62,7 +62,7 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 | Command | Description |
 | --- | --- |
 | `sksync init [-p\|-g] [--harnesses ...]` | Create global `config.json` or project `.sksync.json` |
-| `sksync add [-p\|-g] <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync |
+| `sksync add [-p\|-g] <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync (supports `--claude-plugins`, `--antigravity-plugins`, `--codex-plugins` for non-skill plugins without duplicating skills) |
 | `sksync remove [-p\|-g] <alias\|repo>` | Remove a source and prune its managed symlinks |
 | `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
 | `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |

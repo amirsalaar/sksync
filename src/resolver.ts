@@ -4,7 +4,9 @@ import type {
   DiscoveredRepo,
   DiscoveredSkill,
   ResolutionResult,
+  ResolvedAntigravityPlugin,
   ResolvedClaudePlugin,
+  ResolvedCodexPlugin,
   ResolvedSkill,
   SksyncConfig,
   SourceSpec,
@@ -49,6 +51,8 @@ export function resolveSources(
 
   const chosenSkills = new Map<string, ResolvedSkill>();
   const claudePlugins: ResolvedClaudePlugin[] = [];
+  const antigravityPlugins: ResolvedAntigravityPlugin[] = [];
+  const codexPlugins: ResolvedCodexPlugin[] = [];
   const conflicts: ConflictNotice[] = [];
   const warnings: string[] = [];
 
@@ -62,6 +66,8 @@ export function resolveSources(
     const skillFilter = [...(spec.skills ?? [])];
     const sourceExcludes = [...(spec.exclude ?? [])];
     const claudePluginSelection = new Set<string>();
+    const antigravityPluginSelection = new Set<string>();
+    const codexPluginSelection = new Set<string>();
 
     // Expand requested marketplace profiles
     const requestedProfiles = spec.profiles ?? [];
@@ -77,6 +83,8 @@ export function resolveSources(
       for (const s of profile.skills ?? []) skillFilter.push(s);
       for (const ex of profile.exclude ?? []) sourceExcludes.push(ex);
       for (const cp of profile.claudePlugins ?? []) claudePluginSelection.add(cp);
+      for (const ap of profile.antigravityPlugins ?? []) antigravityPluginSelection.add(ap);
+      for (const xp of profile.codexPlugins ?? []) codexPluginSelection.add(xp);
     }
 
     const hasExplicitFilter =
@@ -146,16 +154,17 @@ export function resolveSources(
       });
     }
 
-    // Resolve Claude native plugins to install (only when explicitly opted in via claudePlugins or profile.claudePlugins)
+    // Resolve Claude native plugins (backwards-compatible with claudePlugins and nativePlugins.claude)
+    const claudeOptIn = spec.nativePlugins?.claude ?? spec.claudePlugins;
     if (discovered.marketplaceName) {
-      if (spec.claudePlugins === true) {
+      if (claudeOptIn === true) {
         for (const plugin of discovered.plugins) {
           if (selectedPlugins.has(plugin.name) && plugin.hasClaudeNative) {
             claudePluginSelection.add(plugin.name);
           }
         }
-      } else if (Array.isArray(spec.claudePlugins)) {
-        for (const name of spec.claudePlugins) claudePluginSelection.add(name);
+      } else if (Array.isArray(claudeOptIn)) {
+        for (const name of claudeOptIn) claudePluginSelection.add(name);
       }
 
       for (const pluginName of claudePluginSelection) {
@@ -172,11 +181,78 @@ export function resolveSources(
         });
       }
     }
+
+    // Resolve Antigravity native plugins (only non-skill plugins when set to true, avoiding duplicate skills)
+    const agyOptIn = spec.nativePlugins?.antigravity;
+    if (agyOptIn === true) {
+      for (const plugin of discovered.plugins) {
+        if (selectedPlugins.has(plugin.name) && plugin.hasAntigravityNonSkill) {
+          antigravityPluginSelection.add(plugin.name);
+        }
+      }
+    } else if (Array.isArray(agyOptIn)) {
+      for (const name of agyOptIn) antigravityPluginSelection.add(name);
+    }
+    for (const pluginName of antigravityPluginSelection) {
+      const plugin = discovered.plugins.find((p) => p.name === pluginName);
+      if (!plugin) {
+        warnings.push(`Source "${alias}": antigravityPlugin "${pluginName}" not found.`);
+        continue;
+      }
+      if (!plugin.hasAntigravityNonSkill) {
+        warnings.push(
+          `Source "${alias}": plugin "${pluginName}" has no Antigravity non-skill components (root hooks.json, mcp_config.json, rules/, agents/); skipping native registration.`,
+        );
+        continue;
+      }
+      antigravityPlugins.push({
+        marketplaceName: discovered.marketplaceName,
+        pluginName: plugin.name,
+        dirPath: plugin.dirPath,
+        skillNames: plugin.skills.map((s) => s.name),
+      });
+    }
+
+    // Resolve Codex native plugins (only non-skill plugins when set to true)
+    const codexOptIn = spec.nativePlugins?.codex;
+    if (discovered.marketplaceName) {
+      if (codexOptIn === true) {
+        for (const plugin of discovered.plugins) {
+          if (selectedPlugins.has(plugin.name) && plugin.hasCodexNonSkill) {
+            codexPluginSelection.add(plugin.name);
+          }
+        }
+      } else if (Array.isArray(codexOptIn)) {
+        for (const name of codexOptIn) codexPluginSelection.add(name);
+      }
+      for (const pluginName of codexPluginSelection) {
+        const plugin = discovered.plugins.find((p) => p.name === pluginName);
+        if (!plugin) {
+          warnings.push(`Source "${alias}": codexPlugin "${pluginName}" not found.`);
+          continue;
+        }
+        if (!plugin.hasCodexNonSkill && codexOptIn !== undefined) {
+          warnings.push(
+            `Source "${alias}": plugin "${pluginName}" is skill-only for Codex; ~/.agents/skills already serves it without installing the Codex plugin.`,
+          );
+          continue;
+        }
+        codexPlugins.push({
+          marketplaceName: discovered.marketplaceName,
+          marketplaceSource: spec.repo,
+          pluginName: plugin.name,
+          skillNames: plugin.skills.map((s) => s.name),
+          hasNonSkill: plugin.hasCodexNonSkill,
+        });
+      }
+    }
   }
 
   return {
     skills: [...chosenSkills.values()].sort((a, b) => a.name.localeCompare(b.name)),
     claudePlugins,
+    antigravityPlugins,
+    codexPlugins,
     conflicts,
     warnings,
   };

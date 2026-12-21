@@ -291,22 +291,33 @@ export function runDoctor(
     }
   }
 
-  // 7b. Antigravity global skills.json check
+  // 7b. Antigravity global skills.json + plugins.json overlap check
   const agySkillsJson = join(paths.antigravityConfigDir, "skills.json");
+  const agyPluginsJson = join(paths.antigravityConfigDir, "plugins.json");
   if (existsSync(agySkillsJson) || existsSync(paths.antigravityDir)) {
     let hasCanonical = false;
+    const excludedNames = new Set<string>();
     if (existsSync(agySkillsJson)) {
       try {
         const parsed = JSON.parse(readFileSync(agySkillsJson, "utf8")) as {
-          entries?: Array<{ path?: unknown }>;
+          entries?: Array<{ path?: unknown; exclude?: unknown }>;
         };
-        hasCanonical = Array.isArray(parsed.entries) && parsed.entries.some((entry) => {
-          if (typeof entry?.path !== "string") return false;
-          const expanded = entry.path.startsWith("~/")
-            ? resolve(paths.home, entry.path.slice(2))
-            : resolve(entry.path);
-          return expanded === resolve(paths.canonicalSkillsDir);
-        });
+        if (Array.isArray(parsed.entries)) {
+          for (const entry of parsed.entries) {
+            if (typeof entry?.path !== "string") continue;
+            const expanded = entry.path.startsWith("~/")
+              ? resolve(paths.home, entry.path.slice(2))
+              : resolve(entry.path);
+            if (expanded === resolve(paths.canonicalSkillsDir)) {
+              hasCanonical = true;
+              if (Array.isArray(entry.exclude)) {
+                for (const ex of entry.exclude) {
+                  if (typeof ex === "string") excludedNames.add(ex);
+                }
+              }
+            }
+          }
+        }
       } catch {
         // Reported by warning below
       }
@@ -320,6 +331,37 @@ export function runDoctor(
         message: `Antigravity skills.json does not list ${paths.canonicalSkillsDir} in entries.`,
         fix: `Run "sksync sync" with "antigravity" enabled in config.json.`,
       });
+    }
+    if (hasCanonical && existsSync(agyPluginsJson)) {
+      try {
+        const parsedPlugins = JSON.parse(readFileSync(agyPluginsJson, "utf8")) as {
+          entries?: Array<{ path?: unknown }>;
+        };
+        for (const entry of parsedPlugins.entries ?? []) {
+          if (typeof entry?.path !== "string") continue;
+          const pluginDir = entry.path.startsWith("~/")
+            ? resolve(paths.home, entry.path.slice(2))
+            : resolve(entry.path);
+          const pluginSkillsDir = join(pluginDir, "skills");
+          if (!existsSync(pluginSkillsDir)) continue;
+          for (const sub of readdirSync(pluginSkillsDir, { withFileTypes: true })) {
+            if (!sub.isDirectory() && !sub.isSymbolicLink()) continue;
+            if (!existsSync(join(pluginSkillsDir, sub.name, "SKILL.md"))) continue;
+            if (canonicalNames.has(sub.name) && !excludedNames.has(sub.name)) {
+              issues.push({
+                severity: "warn",
+                code: "ANTIGRAVITY_PLUGIN_DUPLICATE",
+                harness: "antigravity",
+                path: agySkillsJson,
+                message: `Skill "${sub.name}" is loaded by Antigravity plugin "${pluginDir}" AND ~/.agents/skills without being excluded in skills.json.`,
+                fix: `Run "sksync sync" or add "${sub.name}" to exclude on the ~/.agents/skills entry in ${agySkillsJson}.`,
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore unparseable user plugins.json
+      }
     }
   }
 

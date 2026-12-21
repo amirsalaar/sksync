@@ -153,8 +153,25 @@ function inspectPlugin(repoRoot: string, pluginDir: string, fallbackName: string
     existsSync(join(pluginDir, ".mcp.json")) ||
     existsSync(join(pluginDir, "mcp.json"));
 
+  // Antigravity native discovery strictly loads root hooks.json, mcp_config.json, rules/, and agents/
+  // (it ignores commands/ and hooks/hooks.json unless converted by `agy plugin install` staging).
+  const hasAntigravityNonSkill =
+    existsSync(join(pluginDir, "hooks.json")) ||
+    existsSync(join(pluginDir, "mcp_config.json")) ||
+    existsSync(join(pluginDir, "rules")) ||
+    existsSync(join(pluginDir, "agents"));
+
+  // Codex rich plugins carry hooks, MCP, or executable scripts alongside skills.
+  const hasCodexNonSkill =
+    existsSync(join(pluginDir, "hooks")) ||
+    existsSync(join(pluginDir, ".mcp.json")) ||
+    existsSync(join(pluginDir, "mcp.json")) ||
+    existsSync(join(pluginDir, "scripts"));
+
   const hasMcp =
-    existsSync(join(pluginDir, "mcp.json")) || existsSync(join(pluginDir, ".mcp.json"));
+    existsSync(join(pluginDir, "mcp.json")) ||
+    existsSync(join(pluginDir, ".mcp.json")) ||
+    existsSync(join(pluginDir, "mcp_config.json"));
 
   return {
     name,
@@ -164,6 +181,8 @@ function inspectPlugin(repoRoot: string, pluginDir: string, fallbackName: string
     relPath: relative(repoRoot, pluginDir),
     skills: uniqueSkills,
     hasClaudeNative,
+    hasAntigravityNonSkill,
+    hasCodexNonSkill,
     hasMcp,
   };
 }
@@ -186,6 +205,12 @@ function parseProfiles(raw: unknown): Record<string, MarketplaceProfile> {
     }
     if (Array.isArray(value.claudePlugins)) {
       profile.claudePlugins = value.claudePlugins.filter((v): v is string => typeof v === "string");
+    }
+    if (Array.isArray(value.antigravityPlugins)) {
+      profile.antigravityPlugins = value.antigravityPlugins.filter((v): v is string => typeof v === "string");
+    }
+    if (Array.isArray(value.codexPlugins)) {
+      profile.codexPlugins = value.codexPlugins.filter((v): v is string => typeof v === "string");
     }
     out[key] = profile;
   }

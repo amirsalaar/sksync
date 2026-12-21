@@ -20,7 +20,7 @@ Use `sksync` to keep one canonical `~/.agents/skills` symlink root fed by remote
 - **Harness projections:**
   - `codex` and `pi`: read `~/.agents/skills` natively.
   - `hermes`: adds `~/.agents/skills` to `skills.external_dirs`; bundled `~/.hermes/skills` defaults stay untouched.
-  - `antigravity`: registers `~/.agents/skills` in `~/.gemini/config/skills.json` globally (preserving existing `inherits`/`entries`); reads `.agents/skills/` natively in projects.
+  - `antigravity`: registers `~/.agents/skills` in `~/.gemini/config/skills.json` globally (preserving existing `inherits`/`entries`); reads `.agents/skills/` natively in projects. With `--antigravity-plugins` (or `nativePlugins.antigravity`), registers non-skill plugins in `plugins.json` and auto-excludes their skill names in `skills.json` so zero skills duplicate.
   - `claude-code`: installs opted-in Claude plugins (for hooks, subagents, commands, MCPs) and symlinks only skills not already delivered by an enabled Claude plugin into `~/.claude/skills`.
   - `cursor` and `opencode`: symlink from `~/.agents/skills` into each harness's skill directory.
 - **`tags` vs. `profiles`:**

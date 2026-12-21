@@ -61,6 +61,22 @@ function validateSourceSpec(raw: unknown, index: number): SourceSpec {
       throw new Error(`sources[${index}].claudePlugins must be a boolean or string array`);
     }
   }
+  if (raw.nativePlugins !== undefined) {
+    if (!isRecord(raw.nativePlugins)) {
+      throw new Error(`sources[${index}].nativePlugins must be an object`);
+    }
+    const np: NonNullable<SourceSpec["nativePlugins"]> = {};
+    for (const key of ["claude", "antigravity", "codex"] as const) {
+      const val = raw.nativePlugins[key];
+      if (val === undefined) continue;
+      if (typeof val === "boolean" || isStringArray(val)) {
+        np[key] = val;
+      } else {
+        throw new Error(`sources[${index}].nativePlugins.${key} must be a boolean or string array`);
+      }
+    }
+    spec.nativePlugins = np;
+  }
   return spec;
 }
 

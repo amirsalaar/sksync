@@ -3,7 +3,13 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { dirname, join, relative, resolve } from "node:path";
 import { reconcileHarnessSymlinks, type LinkChange } from "./linker";
 import type { ProjectPaths, RuntimePaths } from "./paths";
-import type { HarnessName, ResolvedClaudePlugin, SksyncState } from "./types";
+import type {
+  HarnessName,
+  ResolvedAntigravityPlugin,
+  ResolvedClaudePlugin,
+  ResolvedCodexPlugin,
+  SksyncState,
+} from "./types";
 
 export type HarnessSyncResult = {
   harness: HarnessName;
@@ -140,6 +146,190 @@ export function collectCanonicalSkillPaths(
   return result;
 }
 
+function expandConfigPath(rawPath: string, homeDir: string): string {
+  return rawPath.startsWith("~/") ? resolve(homeDir, rawPath.slice(2)) : resolve(rawPath);
+}
+
+/**
+ * Sync Antigravity native plugins into plugins.json and exclude their skills from
+ * the matching skills.json entry so Antigravity loads each skill exactly once.
+ */
+function syncAntigravityPluginsAndSkills(options: {
+  configDir: string;
+  canonicalSkillsDir: string;
+  homeDir: string;
+  plugins: readonly ResolvedAntigravityPlugin[];
+  state: SksyncState;
+  dryRun: boolean;
+  includeCanonicalEntry: boolean;
+}): { notes: string[]; managedFiles: string[] } {
+  const { configDir, canonicalSkillsDir, homeDir, plugins, state, dryRun, includeCanonicalEntry } = options;
+  const notes: string[] = [];
+  const managedFiles: string[] = [];
+  const pluginsJsonPath = join(configDir, "plugins.json");
+  const skillsJsonPath = join(configDir, "skills.json");
+
+  const prevManaged = new Set(state.antigravityPluginPaths ?? []);
+  const nextManagedPaths = [...new Set(plugins.map((p) => resolve(p.dirPath)))].sort();
+  const nextManagedSet = new Set(nextManagedPaths);
+  const excludedSkillNames = [...new Set(plugins.flatMap((p) => p.skillNames))].sort();
+
+  // 1. Update plugins.json (only write if there are active plugins or previously-managed entries to prune)
+  if (nextManagedPaths.length > 0 || prevManaged.size > 0) {
+    let pluginsObj: Record<string, unknown> = { entries: [] };
+    let parseOk = true;
+    if (existsSync(pluginsJsonPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pluginsJsonPath, "utf8")) as unknown;
+        if (isRecord(parsed)) pluginsObj = parsed;
+      } catch {
+        parseOk = false;
+        notes.push(`could not parse existing ${pluginsJsonPath}; left untouched.`);
+      }
+    }
+    if (parseOk) {
+      const existingEntries = Array.isArray(pluginsObj.entries) ? pluginsObj.entries : [];
+      const retainedEntries = existingEntries.filter((entry) => {
+        if (!isRecord(entry) || typeof entry.path !== "string") return true;
+        const expanded = expandConfigPath(entry.path, homeDir);
+        if (prevManaged.has(expanded) && !nextManagedSet.has(expanded)) return false;
+        if (nextManagedSet.has(expanded)) return false;
+        return true;
+      });
+      const updatedEntries = [
+        ...retainedEntries,
+        ...nextManagedPaths.map((p) => ({ path: p })),
+      ];
+      const nextPluginsObj = { ...pluginsObj, entries: updatedEntries };
+      if (dryRun) {
+        notes.push(
+          `[dry-run] update ${pluginsJsonPath} (${nextManagedPaths.length} managed plugin(s)).`,
+        );
+      } else {
+        mkdirSync(configDir, { recursive: true });
+        writeFileSync(pluginsJsonPath, `${JSON.stringify(nextPluginsObj, null, 2)}\n`, "utf8");
+        notes.push(
+          `synced ${nextManagedPaths.length} native Antigravity plugin(s) in ${pluginsJsonPath}.`,
+        );
+        if (nextManagedPaths.length > 0) managedFiles.push(pluginsJsonPath);
+      }
+      state.antigravityPluginPaths = nextManagedPaths;
+    }
+  }
+
+  // 2. Update skills.json with canonicalSkillsDir entry + exact exclude list for plugin-owned skills
+  const needsSkillsJson = includeCanonicalEntry || excludedSkillNames.length > 0 || existsSync(skillsJsonPath);
+  if (needsSkillsJson) {
+    let skillsObj: Record<string, unknown> = { entries: [] };
+    if (existsSync(skillsJsonPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(skillsJsonPath, "utf8")) as unknown;
+        if (isRecord(parsed)) skillsObj = parsed;
+      } catch {
+        notes.push(`could not parse existing ${skillsJsonPath}; left untouched.`);
+        return { notes, managedFiles };
+      }
+    }
+
+    const existingEntries = Array.isArray(skillsObj.entries) ? skillsObj.entries : [];
+    const targetResolved = resolve(canonicalSkillsDir);
+    let foundIdx = -1;
+    for (let i = 0; i < existingEntries.length; i++) {
+      const entry = existingEntries[i];
+      if (!isRecord(entry) || typeof entry.path !== "string") continue;
+      if (expandConfigPath(entry.path, homeDir) === targetResolved) {
+        foundIdx = i;
+        break;
+      }
+    }
+
+    const nextEntries = [...existingEntries];
+    const desiredEntry: Record<string, unknown> =
+      foundIdx >= 0 && isRecord(existingEntries[foundIdx])
+        ? { ...(existingEntries[foundIdx] as Record<string, unknown>), path: canonicalSkillsDir }
+        : { path: canonicalSkillsDir };
+
+    if (excludedSkillNames.length > 0) {
+      desiredEntry.exclude = excludedSkillNames;
+    } else {
+      delete desiredEntry.exclude;
+    }
+
+    const prevSerialized = JSON.stringify(skillsObj);
+    if (foundIdx >= 0) {
+      nextEntries[foundIdx] = desiredEntry;
+    } else if (includeCanonicalEntry) {
+      nextEntries.push(desiredEntry);
+    }
+    const nextSkillsObj = { ...skillsObj, entries: nextEntries };
+    const changed = JSON.stringify(nextSkillsObj) !== prevSerialized;
+
+    if (!changed) {
+      notes.push(`Antigravity skills.json already up to date (${skillsJsonPath}).`);
+    } else if (dryRun) {
+      notes.push(
+        `[dry-run] update ${skillsJsonPath}${excludedSkillNames.length > 0 ? ` (exclude ${excludedSkillNames.length} plugin-owned skill(s))` : ""}.`,
+      );
+    } else {
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(skillsJsonPath, `${JSON.stringify(nextSkillsObj, null, 2)}\n`, "utf8");
+      notes.push(
+        `updated ${skillsJsonPath}${excludedSkillNames.length > 0 ? ` (excluded ${excludedSkillNames.length} plugin-owned skill(s) to prevent duplicates)` : ""}.`,
+      );
+    }
+  }
+
+  return { notes, managedFiles };
+}
+
+function syncCodexPlugins(
+  plugins: readonly ResolvedCodexPlugin[],
+  dryRun: boolean,
+  env: NodeJS.ProcessEnv,
+  notes: string[],
+): void {
+  if (plugins.length === 0) return;
+  if (!commandExists("codex", env)) {
+    notes.push("codex CLI not found; skipped native Codex plugin installation.");
+    return;
+  }
+
+  const marketplaces = new Set(plugins.map((p) => p.marketplaceSource));
+  for (const source of marketplaces) {
+    if (dryRun) {
+      notes.push(`[dry-run] codex plugin marketplace add ${source}`);
+    } else {
+      try {
+        execFileSync("codex", ["plugin", "marketplace", "add", source], {
+          env,
+          stdio: "ignore",
+        });
+      } catch {
+        // Already added or offline; proceed to add attempt
+      }
+    }
+  }
+
+  for (const plugin of plugins) {
+    const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
+    if (dryRun) {
+      notes.push(`[dry-run] codex plugin add ${selector}`);
+    } else {
+      try {
+        execFileSync("codex", ["plugin", "add", selector], { env, stdio: "ignore" });
+        notes.push(`ensured Codex plugin: ${selector}`);
+      } catch {
+        notes.push(`warning: failed to install Codex plugin ${selector}`);
+      }
+    }
+    if (plugin.skillNames.length > 0) {
+      notes.push(
+        `note: Codex has no skills.json exclude filter; "${plugin.pluginName}" also exposes [${plugin.skillNames.join(", ")}].`,
+      );
+    }
+  }
+}
+
 function syncClaudePlugins(
   plugins: readonly ResolvedClaudePlugin[],
   scope: "user" | "project",
@@ -258,6 +448,8 @@ export function projectToHarnesses(options: {
   managedSkillNames: ReadonlySet<string>;
   includeExternalSkills: boolean;
   claudePlugins: readonly ResolvedClaudePlugin[];
+  antigravityPlugins?: readonly ResolvedAntigravityPlugin[];
+  codexPlugins?: readonly ResolvedCodexPlugin[];
   state: SksyncState;
   dryRun: boolean;
   env?: NodeJS.ProcessEnv;
@@ -268,6 +460,8 @@ export function projectToHarnesses(options: {
     managedSkillNames,
     includeExternalSkills,
     claudePlugins,
+    antigravityPlugins = [],
+    codexPlugins = [],
     state,
     dryRun,
   } = options;
@@ -290,10 +484,15 @@ export function projectToHarnesses(options: {
 
   for (const harness of harnesses) {
     if (harness === "codex") {
+      const notes: string[] = [];
+      if (codexPlugins.length > 0) {
+        syncCodexPlugins(codexPlugins, dryRun, env, notes);
+      }
+      notes.push(`Codex reads ${paths.canonicalSkillsDir} natively (${canonicalSkills.size} skills).`);
       results.push({
         harness,
         status: "native",
-        notes: [`Codex reads ${paths.canonicalSkillsDir} natively (${canonicalSkills.size} skills).`],
+        notes,
         linkChanges: [],
       });
       continue;
@@ -373,60 +572,21 @@ export function projectToHarnesses(options: {
     }
 
     if (harness === "antigravity") {
-      const skillsJsonPath = join(paths.antigravityConfigDir, "skills.json");
-      let configObj: Record<string, unknown> = { entries: [] };
-      if (existsSync(skillsJsonPath)) {
-        try {
-          const parsed = JSON.parse(readFileSync(skillsJsonPath, "utf8")) as unknown;
-          if (isRecord(parsed)) configObj = parsed;
-        } catch {
-          results.push({
-            harness,
-            status: "skipped",
-            notes: [`could not parse existing ${skillsJsonPath}; left untouched.`],
-            linkChanges: [],
-          });
-          continue;
-        }
-      }
-      const existingEntries = Array.isArray(configObj.entries) ? configObj.entries : [];
-      const alreadyConfigured = existingEntries.some((entry) => {
-        if (!isRecord(entry) || typeof entry.path !== "string") return false;
-        const expanded = entry.path.startsWith("~/")
-          ? resolve(paths.home, entry.path.slice(2))
-          : resolve(entry.path);
-        return expanded === resolve(paths.canonicalSkillsDir);
+      const { notes } = syncAntigravityPluginsAndSkills({
+        configDir: paths.antigravityConfigDir,
+        canonicalSkillsDir: paths.canonicalSkillsDir,
+        homeDir: paths.home,
+        plugins: antigravityPlugins,
+        state,
+        dryRun,
+        includeCanonicalEntry: true,
       });
-
-      if (alreadyConfigured) {
-        results.push({
-          harness,
-          status: "synced",
-          notes: [`Antigravity already lists ${paths.canonicalSkillsDir} in ${skillsJsonPath}.`],
-          linkChanges: [],
-        });
-        continue;
-      }
-
-      const nextEntries = [...existingEntries, { path: paths.canonicalSkillsDir }];
-      const nextConfig = { ...configObj, entries: nextEntries };
-      if (dryRun) {
-        results.push({
-          harness,
-          status: "synced",
-          notes: [`[dry-run] add ${paths.canonicalSkillsDir} to ${skillsJsonPath}.`],
-          linkChanges: [],
-        });
-      } else {
-        mkdirSync(paths.antigravityConfigDir, { recursive: true });
-        writeFileSync(skillsJsonPath, `${JSON.stringify(nextConfig, null, 2)}\n`, "utf8");
-        results.push({
-          harness,
-          status: "synced",
-          notes: [`added ${paths.canonicalSkillsDir} to ${skillsJsonPath}.`],
-          linkChanges: [],
-        });
-      }
+      results.push({
+        harness,
+        status: "synced",
+        notes,
+        linkChanges: [],
+      });
       continue;
     }
 
@@ -463,6 +623,8 @@ export function projectToProjectHarnesses(options: {
   projectPaths: ProjectPaths;
   managedSkillNames: ReadonlySet<string>;
   claudePlugins: readonly ResolvedClaudePlugin[];
+  antigravityPlugins?: readonly ResolvedAntigravityPlugin[];
+  codexPlugins?: readonly ResolvedCodexPlugin[];
   state: SksyncState;
   dryRun: boolean;
   env?: NodeJS.ProcessEnv;
@@ -473,6 +635,8 @@ export function projectToProjectHarnesses(options: {
     projectPaths,
     managedSkillNames,
     claudePlugins,
+    antigravityPlugins = [],
+    codexPlugins = [],
     state,
     dryRun,
   } = options;
@@ -502,10 +666,36 @@ export function projectToProjectHarnesses(options: {
     }
 
     if (cap.readsAgentsSkillsNatively) {
+      if (harness === "antigravity" && (antigravityPlugins.length > 0 || (state.antigravityPluginPaths?.length ?? 0) > 0)) {
+        const { notes, managedFiles } = syncAntigravityPluginsAndSkills({
+          configDir: join(projectPaths.projectRoot, ".agents"),
+          canonicalSkillsDir: "./skills",
+          homeDir: globalPaths.home,
+          plugins: antigravityPlugins,
+          state,
+          dryRun,
+          includeCanonicalEntry: false,
+        });
+        for (const f of managedFiles) {
+          managedRelPaths.push(relative(projectPaths.projectRoot, f));
+        }
+        results.push({
+          harness,
+          status: "synced",
+          notes,
+          linkChanges: [],
+        });
+        continue;
+      }
+      const notes: string[] = [];
+      if (harness === "codex" && codexPlugins.length > 0) {
+        syncCodexPlugins(codexPlugins, dryRun, env, notes);
+      }
+      notes.push(`${harness} reads .agents/skills natively (${projectSkills.size} managed skill(s)).`);
       results.push({
         harness,
         status: "native",
-        notes: [`${harness} reads .agents/skills natively (${projectSkills.size} managed skill(s)).`],
+        notes,
         linkChanges: [],
       });
       continue;
