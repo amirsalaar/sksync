@@ -61,6 +61,7 @@ describe("sksync validate / portability rules", () => {
     expect(codes.has("NON_PORTABLE_COMMANDS")).toBe(true);
     expect(codes.has("HOOK_PATH_NOT_PORTABLE")).toBe(true);
     expect(codes.has("MISSING_DESCRIPTION")).toBe(true);
+    expect(codes.has("MISSING_AGENT_PLUGINS_MANIFEST")).toBe(true);
 
     // Non-strict exits 0 on warnings; --strict exits 1
     expect(await main(["validate", repo], process.env, repo)).toBe(0);

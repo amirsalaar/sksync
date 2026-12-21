@@ -66,6 +66,10 @@ export function validateMarketplaceRepo(targetPath: string, harnessLabel = "repo
     const hasHooksDir = existsSync(join(plugin.dirPath, "hooks"));
     const hasNestedHooksJson = existsSync(join(plugin.dirPath, "hooks", "hooks.json"));
     const hasRootHooksJson = existsSync(join(plugin.dirPath, "hooks.json"));
+    const hasRootPluginJson = existsSync(join(plugin.dirPath, "plugin.json"));
+    const hasLegacyManifest =
+      existsSync(join(plugin.dirPath, ".claude-plugin", "plugin.json")) ||
+      existsSync(join(plugin.dirPath, ".codex-plugin", "plugin.json"));
     const hasAnyNonSkill =
       plugin.hasClaudeNative ||
       plugin.hasAntigravityNonSkill ||
@@ -73,6 +77,37 @@ export function validateMarketplaceRepo(targetPath: string, harnessLabel = "repo
       plugin.hasMcp ||
       hasCommandsDir ||
       hasHooksDir;
+
+    if (!hasRootPluginJson && hasLegacyManifest) {
+      issues.push({
+        severity: "info",
+        code: "MISSING_AGENT_PLUGINS_MANIFEST",
+        harness: harnessLabel,
+        path: plugin.dirPath,
+        message: `Plugin "${plugin.name}" has a harness-specific manifest without a root Agent Plugins v1.1.0 plugin.json.`,
+        fix: `Add an additive root plugin.json ("$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json") while keeping existing overlays intact.`,
+      });
+    } else if (hasRootPluginJson) {
+      try {
+        const rootManifest = JSON.parse(readFileSync(join(plugin.dirPath, "plugin.json"), "utf8")) as unknown;
+        const schema = isRecord(rootManifest) ? rootManifest.$schema : undefined;
+        if (
+          typeof schema !== "string" ||
+          !schema.startsWith("https://agent-plugins.org/schemas/")
+        ) {
+          issues.push({
+            severity: "info",
+            code: "MISSING_AGENT_PLUGINS_MANIFEST",
+            harness: harnessLabel,
+            path: join(plugin.dirPath, "plugin.json"),
+            message: `Plugin "${plugin.name}" root plugin.json does not declare an Agent Plugins $schema (expected v1.1.0).`,
+            fix: `Set "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json" in plugin.json.`,
+          });
+        }
+      } catch {
+        // Invalid JSON is flagged by native validators
+      }
+    }
 
     if (plugin.skills.length > 0 && !hasAnyNonSkill) {
       issues.push({
