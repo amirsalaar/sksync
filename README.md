@@ -86,7 +86,7 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 
 ## Configuration
 
-Global config lives at `~/.config/sksync/config.json`. Any repository can add a `.sksync.json` overlay to layer repo-specific sources or profiles additively.
+Global config lives at `~/.config/sksync/config.json`. Repositories use an isolated `<repo>/.sksync.json` (plus `<repo>/.sksync.lock.json`) for project-scoped skills and plugins pinned to immutable per-SHA worktrees — it does not merge additively onto global `config.json`.
 
 ```json
 {
