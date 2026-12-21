@@ -203,6 +203,7 @@ export function runDoctor(
   scanBrokenSymlinks(paths.claudeSkillsDir, "claude-code", issues);
   scanBrokenSymlinks(paths.cursorSkillsDir, "cursor", issues);
   scanBrokenSymlinks(paths.opencodeSkillsDir, "opencode", issues);
+  scanBrokenSymlinks(join(paths.antigravityConfigDir, "skills"), "antigravity", issues);
 
   // 2. Scan canonical skills for hygiene (Uber bar: concise descriptions, <500-line body)
   if (existsSync(paths.canonicalSkillsDir)) {
@@ -286,6 +287,38 @@ export function runDoctor(
         path: hermesConfig,
         message: `Hermes config.yaml does not list ${paths.canonicalSkillsDir} in skills.external_dirs.`,
         fix: `Run "sksync sync" with "hermes" enabled in config.json.`,
+      });
+    }
+  }
+
+  // 7b. Antigravity global skills.json check
+  const agySkillsJson = join(paths.antigravityConfigDir, "skills.json");
+  if (existsSync(agySkillsJson) || existsSync(paths.antigravityDir)) {
+    let hasCanonical = false;
+    if (existsSync(agySkillsJson)) {
+      try {
+        const parsed = JSON.parse(readFileSync(agySkillsJson, "utf8")) as {
+          entries?: Array<{ path?: unknown }>;
+        };
+        hasCanonical = Array.isArray(parsed.entries) && parsed.entries.some((entry) => {
+          if (typeof entry?.path !== "string") return false;
+          const expanded = entry.path.startsWith("~/")
+            ? resolve(paths.home, entry.path.slice(2))
+            : resolve(entry.path);
+          return expanded === resolve(paths.canonicalSkillsDir);
+        });
+      } catch {
+        // Reported by warning below
+      }
+    }
+    if (!hasCanonical) {
+      issues.push({
+        severity: "warn",
+        code: "ANTIGRAVITY_MISSING_SKILLS_ENTRY",
+        harness: "antigravity",
+        path: agySkillsJson,
+        message: `Antigravity skills.json does not list ${paths.canonicalSkillsDir} in entries.`,
+        fix: `Run "sksync sync" with "antigravity" enabled in config.json.`,
       });
     }
   }

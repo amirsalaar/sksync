@@ -1,6 +1,13 @@
 export type InstallScope = "global" | "project";
 
-export type HarnessName = "codex" | "claude-code" | "pi" | "hermes" | "cursor" | "opencode";
+export type HarnessName =
+  | "codex"
+  | "claude-code"
+  | "pi"
+  | "hermes"
+  | "cursor"
+  | "opencode"
+  | "antigravity";
 
 export const ALL_HARNESSES: readonly HarnessName[] = [
   "codex",
@@ -9,6 +16,7 @@ export const ALL_HARNESSES: readonly HarnessName[] = [
   "hermes",
   "cursor",
   "opencode",
+  "antigravity",
 ] as const;
 
 export type SourceSpec = {

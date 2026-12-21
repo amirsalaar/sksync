@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { reconcileHarnessSymlinks, type LinkChange } from "./linker";
 import type { ProjectPaths, RuntimePaths } from "./paths";
@@ -22,6 +22,7 @@ export const PROJECT_HARNESS_CAPABILITIES: Record<
   codex: { supportsProject: true, readsAgentsSkillsNatively: true },
   pi: { supportsProject: true, readsAgentsSkillsNatively: true },
   opencode: { supportsProject: true, readsAgentsSkillsNatively: true },
+  antigravity: { supportsProject: true, readsAgentsSkillsNatively: true },
   "claude-code": { supportsProject: true, readsAgentsSkillsNatively: false },
   cursor: { supportsProject: true, readsAgentsSkillsNatively: false },
   hermes: { supportsProject: false, readsAgentsSkillsNatively: false },
@@ -371,6 +372,64 @@ export function projectToHarnesses(options: {
       continue;
     }
 
+    if (harness === "antigravity") {
+      const skillsJsonPath = join(paths.antigravityConfigDir, "skills.json");
+      let configObj: Record<string, unknown> = { entries: [] };
+      if (existsSync(skillsJsonPath)) {
+        try {
+          const parsed = JSON.parse(readFileSync(skillsJsonPath, "utf8")) as unknown;
+          if (isRecord(parsed)) configObj = parsed;
+        } catch {
+          results.push({
+            harness,
+            status: "skipped",
+            notes: [`could not parse existing ${skillsJsonPath}; left untouched.`],
+            linkChanges: [],
+          });
+          continue;
+        }
+      }
+      const existingEntries = Array.isArray(configObj.entries) ? configObj.entries : [];
+      const alreadyConfigured = existingEntries.some((entry) => {
+        if (!isRecord(entry) || typeof entry.path !== "string") return false;
+        const expanded = entry.path.startsWith("~/")
+          ? resolve(paths.home, entry.path.slice(2))
+          : resolve(entry.path);
+        return expanded === resolve(paths.canonicalSkillsDir);
+      });
+
+      if (alreadyConfigured) {
+        results.push({
+          harness,
+          status: "synced",
+          notes: [`Antigravity already lists ${paths.canonicalSkillsDir} in ${skillsJsonPath}.`],
+          linkChanges: [],
+        });
+        continue;
+      }
+
+      const nextEntries = [...existingEntries, { path: paths.canonicalSkillsDir }];
+      const nextConfig = { ...configObj, entries: nextEntries };
+      if (dryRun) {
+        results.push({
+          harness,
+          status: "synced",
+          notes: [`[dry-run] add ${paths.canonicalSkillsDir} to ${skillsJsonPath}.`],
+          linkChanges: [],
+        });
+      } else {
+        mkdirSync(paths.antigravityConfigDir, { recursive: true });
+        writeFileSync(skillsJsonPath, `${JSON.stringify(nextConfig, null, 2)}\n`, "utf8");
+        results.push({
+          harness,
+          status: "synced",
+          notes: [`added ${paths.canonicalSkillsDir} to ${skillsJsonPath}.`],
+          linkChanges: [],
+        });
+      }
+      continue;
+    }
+
     if (harness === "cursor" || harness === "opencode") {
       const targetDir = harness === "cursor" ? paths.cursorSkillsDir : paths.opencodeSkillsDir;
       const { nextManaged, changes } = reconcileHarnessSymlinks({
@@ -534,5 +593,8 @@ export function detectInstalledHarnesses(
   if (commandExists("hermes", env) || existsSync(paths.hermesDir)) detected.push("hermes");
   if (existsSync(dirname(paths.cursorSkillsDir))) detected.push("cursor");
   if (existsSync(dirname(paths.opencodeSkillsDir))) detected.push("opencode");
+  if (existsSync(paths.antigravityDir) || existsSync(paths.antigravityConfigDir)) {
+    detected.push("antigravity");
+  }
   return detected.length > 0 ? detected : ["codex", "claude-code"];
 }

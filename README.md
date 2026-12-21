@@ -1,6 +1,6 @@
 # sksync
 
-An opinionated, symlink-first CLI for syncing remote Agent Skills and plugins across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`) without copying files or double-loading skills.
+An opinionated, symlink-first CLI for syncing remote Agent Skills and plugins across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`) without copying files or double-loading skills.
 
 ## Why sksync
 

@@ -21,6 +21,8 @@ export type RuntimePaths = {
   piAgentDir: string;
   cursorSkillsDir: string;
   opencodeSkillsDir: string;
+  antigravityDir: string;
+  antigravityConfigDir: string;
 };
 
 export type ProjectPaths = {
@@ -82,6 +84,8 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths
     piAgentDir,
     cursorSkillsDir: join(home, ".cursor", "skills"),
     opencodeSkillsDir: join(configRoot, "opencode", "skills"),
+    antigravityDir: join(home, ".gemini", "antigravity"),
+    antigravityConfigDir: join(home, ".gemini", "config"),
   };
 }
 
