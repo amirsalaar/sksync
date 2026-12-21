@@ -1,7 +1,15 @@
 {
   "name": "sksync",
   "version": "0.6.4",
-  "description": "Opinionated, symlink-first CLI for syncing remote Agent Skills and plugins across Claude Code, Codex, Pi, Hermes, Cursor, and OpenCode.",
+  "description": "Symlink-first CLI for syncing remote Agent Skills (agentskills.io) and Agent Plugins (agent-plugins.org) across Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, and Antigravity.",
+  "homepage": "https://github.com/amirsalaar/sksync#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirsalaar/sksync.git"
+  },
+  "bugs": {
+    "url": "https://github.com/amirsalaar/sksync/issues"
+  },
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -21,10 +29,14 @@
   },
   "keywords": [
     "agent-skills",
+    "agent-plugins",
     "claude-code",
     "codex",
+    "antigravity",
     "pi",
     "hermes",
+    "cursor",
+    "opencode",
     "ai-agents",
     "plugins",
     "dotfiles"

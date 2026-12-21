@@ -1,12 +1,12 @@
 # sksync
 
-An opinionated, symlink-first CLI for syncing remote Agent Skills and plugins across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`) without copying files or double-loading skills.
+An opinionated, symlink-first CLI for syncing remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`) without copying files or double-loading skills.
 
 ## Why sksync
 
 Teams running multiple coding agents hit the same four problems:
 
-1. **Copy drift across harnesses:** Installing skills separately in Claude Code, Codex, Pi, and Hermes creates duplicated folders, stale caches, and divergent versions.
+1. **Copy drift across harnesses:** Installing skills separately in Claude Code, Codex, Pi, Hermes, and Antigravity creates duplicated folders, stale caches, and divergent versions.
 2. **Plugin vs. skill collisions:** Claude plugins deliver hooks, subagents, slash commands, LSPs, and MCPs alongside skills. Symlinking the same skill into `~/.claude/skills` double-loads it. Enabling skill-only Codex plugins duplicates `~/.agents/skills`.
 3. **No machine profiles or repo layers:** Every laptop loads every skill globally, blowing context budgets.
 4. **No cross-harness health check:** Broken hooks, orphaned symlinks, duplicate skill names, and stale caches go unnoticed.
@@ -19,7 +19,7 @@ Teams running multiple coding agents hit the same four problems:
 
 ## Quickstart
 
-Requires [Bun](https://bun.sh) >= 1.1.0 and `git`.
+Requires [Bun](https://bun.sh) >= 1.1.0 and `git` (prebuilt standalone binaries for **Linux x64**, **macOS ARM64**, and **macOS Intel x64** are also published on [GitHub Releases](https://github.com/amirsalaar/sksync/releases)).
 
 ```bash
 # Install globally from GitHub
@@ -134,10 +134,10 @@ Sources are evaluated in order. If two sources ship a skill with the same name (
 
 Any repository works with zero custom lock-in. `sksync` natively discovers:
 
-- **Agent Plugins 1.0:** `catalog/marketplace.json` + `plugins/<name>/plugin.json` + `skills/<name>/SKILL.md`
+- **Agent Plugins (v1.0 / v1.1):** `catalog/marketplace.json` + `plugins/<name>/plugin.json` + `skills/<name>/SKILL.md` (`https://agent-plugins.org/`)
+- **Agent Skills repos:** `skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`, top-level `<name>/SKILL.md`, or single-skill root `SKILL.md` (`https://agentskills.io/`)
 - **Claude Code marketplaces:** `.claude-plugin/marketplace.json`
 - **Codex marketplaces:** `.agents/plugins/marketplace.json`
-- **Plain skill repos:** `skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`, top-level `<name>/SKILL.md`, or single-skill root `SKILL.md`
 
 Marketplaces can optionally declare named profiles inside `catalog/marketplace.json` (or `catalog/profiles.json`):
 
