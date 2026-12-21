@@ -32,7 +32,9 @@ Declare optional named bundles inside `catalog/marketplace.json` (or `catalog/pr
       "plugins": ["acme-dev-plugin", "llm-wiki"],
       "skills": ["skill-cleaner"],
       "exclude": ["deprecated-skill"],
-      "claudePlugins": ["acme-dev-plugin", "llm-wiki"]
+      "claudePlugins": ["acme-dev-plugin", "llm-wiki"],
+      "antigravityPlugins": ["acme-dev-plugin"],
+      "codexPlugins": []
     }
   }
 }
@@ -42,12 +44,14 @@ Declare optional named bundles inside `catalog/marketplace.json` (or `catalog/pr
 - `skills`: standalone skills (or skill globs) to include.
 - `exclude`: skill names or globs to suppress.
 - `claudePlugins`: plugins to install natively via `claude plugin` for hooks, subagents, commands, or MCPs.
+- `antigravityPlugins` / `codexPlugins`: optional non-skill native plugins for Antigravity (`plugins.json` + auto-`exclude` in `skills.json`) or Codex (skips skill-only packs).
 
-## Compatibility Checklist
+## Portability & Compatibility Checklist
 
 - Omit `"pluginRoot": "."` from `.claude-plugin/marketplace.json` metadata so `npx skills add owner/repo --list` discovers all plugin skills without `--full-depth`.
 - Do not wrap standalone skills inside `plugins/<name>/` with zero non-skill components — put them under `skills/<name>/SKILL.md` (`SKILL_ONLY_PLUGIN`).
 - Do not use `commands/` in portable plugins — convert commands to `skills/<name>/SKILL.md` (`NON_PORTABLE_COMMANDS`), and place `hooks.json` at plugin root for native Antigravity discovery (`HOOK_PATH_NOT_PORTABLE`).
+- Antigravity reads `mcp_config.json` (not `.mcp.json`); Pi Packages use `package.json` `"pi": { "skills": ["./skills"], "extensions": ["./extensions"] }`.
 - Keep each skill exactly one level deep (`skills/<name>/SKILL.md`) with frontmatter `name` matching the directory name.
-- Keep `description` concise (<= 400 chars / ~100 tokens) and `SKILL.md` under 500 lines; move long tables and runbooks into `references/`.
+- Keep `description` trigger-only (`"Use when..."`, <= 400 chars, no workflow summary) and `SKILL.md` under 500 lines / 20 KB; move long tables and runbooks into `references/`.
 - Validate before publishing with `sksync validate . --strict`, `sksync add . --dry-run` (in an isolated `HOME`), and `npx skills add . --list`.
