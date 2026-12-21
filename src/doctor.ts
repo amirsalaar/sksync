@@ -1,10 +1,150 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseSkillFrontmatter } from "./discovery";
+import { discoverRepo, parseSkillFrontmatter } from "./discovery";
 import { getClaudePluginDeliveredSkills } from "./harnesses";
 import { resolveProjectPaths, type RuntimePaths } from "./paths";
 import type { DoctorIssue, DoctorReport } from "./types";
+
+/**
+ * Validate a marketplace or skills repository for portability and packaging hygiene:
+ * - SKILL_ONLY_PLUGIN: plugins/<name>/ wrapper with no non-skill components
+ * - NON_PORTABLE_COMMANDS: commands/ dir (ignored natively by Antigravity, Codex, Pi, Hermes, etc.)
+ * - HOOK_PATH_NOT_PORTABLE: hooks/hooks.json without root hooks.json (ignored natively by Antigravity)
+ * - PLUGIN_ROOT_DOT: metadata.pluginRoot === "." in .claude-plugin/marketplace.json (breaks npx skills)
+ * - MISSING_DESCRIPTION / LONG_DESCRIPTION / LONG_SKILL_BODY on discovered skills
+ */
+export function validateMarketplaceRepo(targetPath: string, harnessLabel = "repo"): DoctorIssue[] {
+  const issues: DoctorIssue[] = [];
+  const root = resolve(targetPath);
+  if (!existsSync(root)) {
+    return [
+      {
+        severity: "error",
+        code: "PATH_NOT_FOUND",
+        harness: harnessLabel,
+        path: root,
+        message: `Path does not exist: ${root}`,
+      },
+    ];
+  }
+
+  // 1. Check .claude-plugin/marketplace.json for metadata.pluginRoot: "."
+  const claudeMarketplacePath = join(root, ".claude-plugin", "marketplace.json");
+  if (existsSync(claudeMarketplacePath)) {
+    try {
+      const mp = JSON.parse(readFileSync(claudeMarketplacePath, "utf8")) as unknown;
+      if (isRecord(mp) && isRecord(mp.metadata) && mp.metadata.pluginRoot === ".") {
+        issues.push({
+          severity: "warn",
+          code: "PLUGIN_ROOT_DOT",
+          harness: harnessLabel,
+          path: claudeMarketplacePath,
+          message: `.claude-plugin/marketplace.json sets metadata.pluginRoot to ".", which breaks "npx skills add . --list" without --full-depth.`,
+          fix: `Omit metadata.pluginRoot (or move plugins under a subdirectory).`,
+        });
+      }
+    } catch {
+      issues.push({
+        severity: "error",
+        code: "INVALID_MARKETPLACE_JSON",
+        harness: harnessLabel,
+        path: claudeMarketplacePath,
+        message: `Could not parse ${claudeMarketplacePath}.`,
+      });
+    }
+  }
+
+  const discovered = discoverRepo(root);
+  const allSkills = [...discovered.standaloneSkills];
+
+  // 2. Inspect plugins for portability rules
+  for (const plugin of discovered.plugins) {
+    allSkills.push(...plugin.skills);
+
+    const hasCommandsDir = existsSync(join(plugin.dirPath, "commands"));
+    const hasHooksDir = existsSync(join(plugin.dirPath, "hooks"));
+    const hasNestedHooksJson = existsSync(join(plugin.dirPath, "hooks", "hooks.json"));
+    const hasRootHooksJson = existsSync(join(plugin.dirPath, "hooks.json"));
+    const hasAnyNonSkill =
+      plugin.hasClaudeNative ||
+      plugin.hasAntigravityNonSkill ||
+      plugin.hasCodexNonSkill ||
+      plugin.hasMcp ||
+      hasCommandsDir ||
+      hasHooksDir;
+
+    if (plugin.skills.length > 0 && !hasAnyNonSkill) {
+      issues.push({
+        severity: "warn",
+        code: "SKILL_ONLY_PLUGIN",
+        harness: harnessLabel,
+        path: plugin.dirPath,
+        message: `Plugin "${plugin.name}" (${plugin.relPath}) only wraps skills with no hooks, MCP, agents, rules, commands, or scripts.`,
+        fix: `Move standalone skills to skills/<name>/SKILL.md instead of wrapping them in plugins/.`,
+      });
+    }
+
+    if (hasCommandsDir) {
+      issues.push({
+        severity: "warn",
+        code: "NON_PORTABLE_COMMANDS",
+        harness: harnessLabel,
+        path: join(plugin.dirPath, "commands"),
+        message: `Plugin "${plugin.name}" uses commands/, which is ignored natively by Antigravity, Codex, Pi, Hermes, Cursor, and OpenCode.`,
+        fix: `Convert each command into a skill under skills/<name>/SKILL.md.`,
+      });
+    }
+
+    if (hasNestedHooksJson && !hasRootHooksJson) {
+      issues.push({
+        severity: "info",
+        code: "HOOK_PATH_NOT_PORTABLE",
+        harness: harnessLabel,
+        path: join(plugin.dirPath, "hooks", "hooks.json"),
+        message: `Plugin "${plugin.name}" places hooks at hooks/hooks.json without a root hooks.json (native Antigravity discovery requires root hooks.json).`,
+        fix: `Add a root hooks.json for portable discovery.`,
+      });
+    }
+  }
+
+  // 3. Skill frontmatter & body hygiene (dedupe by resolved path)
+  const seenSkillPaths = new Set<string>();
+  for (const skill of allSkills) {
+    const skillFile = join(skill.dirPath, "SKILL.md");
+    if (seenSkillPaths.has(skillFile)) continue;
+    seenSkillPaths.add(skillFile);
+
+    if (skill.description.length === 0) {
+      issues.push({
+        severity: "warn",
+        code: "MISSING_DESCRIPTION",
+        harness: harnessLabel,
+        path: skillFile,
+        message: `Skill "${skill.name}" has an empty frontmatter description.`,
+      });
+    } else if (skill.description.length > 600) {
+      issues.push({
+        severity: "info",
+        code: "LONG_DESCRIPTION",
+        harness: harnessLabel,
+        path: skillFile,
+        message: `Skill "${skill.name}" description is ${skill.description.length} chars (target <= 400 chars / ~100 tokens).`,
+      });
+    }
+    if (skill.lineCount > 500) {
+      issues.push({
+        severity: "info",
+        code: "LONG_SKILL_BODY",
+        harness: harnessLabel,
+        path: skillFile,
+        message: `Skill "${skill.name}" SKILL.md is ${skill.lineCount} lines (target <= 500 lines; move details to references/).`,
+      });
+    }
+  }
+
+  return issues;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -418,6 +558,31 @@ export function runDoctor(
           // Non-fatal outside readable git index
         }
       }
+    }
+  }
+
+  // 8b. Portability checks on managed global sources present in the local repo store
+  if (existsSync(paths.lockPath)) {
+    try {
+      const lock = JSON.parse(readFileSync(paths.lockPath, "utf8")) as {
+        sources?: Record<string, { localPath?: unknown }>;
+      };
+      for (const [alias, rec] of Object.entries(lock.sources ?? {})) {
+        if (typeof rec?.localPath !== "string" || !existsSync(rec.localPath)) continue;
+        // Skip duplicate skill-hygiene checks already covered on canonical ~/.agents/skills
+        for (const issue of validateMarketplaceRepo(rec.localPath, `source:${alias}`)) {
+          if (
+            issue.code === "SKILL_ONLY_PLUGIN" ||
+            issue.code === "NON_PORTABLE_COMMANDS" ||
+            issue.code === "HOOK_PATH_NOT_PORTABLE" ||
+            issue.code === "PLUGIN_ROOT_DOT"
+          ) {
+            issues.push(issue);
+          }
+        }
+      }
+    } catch {
+      // Ignore unreadable lockfile in doctor
     }
   }
 

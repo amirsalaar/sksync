@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import pkg from "../package.json";
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import * as readline from "node:readline/promises";
 import {
   loadConfig,
@@ -12,7 +12,7 @@ import {
   saveState,
 } from "./config";
 import { discoverRepo } from "./discovery";
-import { runDoctor } from "./doctor";
+import { runDoctor, validateMarketplaceRepo } from "./doctor";
 import { materializeSource } from "./git";
 import {
   collectCanonicalSkillPaths,
@@ -58,7 +58,8 @@ Commands:
   sync [options]             Clone/resolve sources, symlink skills, and project to harnesses
   update [alias]             Pull latest commits for remote sources, update lockfile, and sync
   list [--json]              Show configured sources, resolved skills, and managed symlinks
-  doctor [--json]            Audit duplicates, broken symlinks, broken hooks, stale caches, budget
+  doctor [--strict] [--json] Audit duplicates, broken symlinks/hooks, stale caches, portability, budget
+  validate [path] [--strict] Validate a marketplace or skills repo (no skill-only plugins, no commands/, etc.)
   self-update [--ref <ref>]  Update global sksync to the latest GitHub Release (or explicit ref)
 
 Scope Options:
@@ -729,7 +730,39 @@ export async function main(
         }
       }
     }
-    return report.issues.some((i) => i.severity === "error") ? 1 : 0;
+    const strict = parsed.flags.has("--strict");
+    const hasFailure = strict
+      ? report.issues.some((i) => i.severity === "error" || i.severity === "warn")
+      : report.issues.some((i) => i.severity === "error");
+    return hasFailure ? 1 : 0;
+  }
+
+  if (parsed.command === "validate") {
+    const target = parsed.positionals[0] ? resolve(cwd, parsed.positionals[0]) : cwd;
+    const strict = parsed.flags.has("--strict");
+    const issues = validateMarketplaceRepo(target);
+    const errors = issues.filter((i) => i.severity === "error");
+    const warns = issues.filter((i) => i.severity === "warn");
+    const infos = issues.filter((i) => i.severity === "info");
+    const passed = strict
+      ? errors.length === 0 && warns.length === 0
+      : errors.length === 0;
+
+    if (jsonOut) {
+      console.log(JSON.stringify({ path: target, passed, strict, issues }, null, 2));
+    } else {
+      console.log(`sksync validate: ${target}`);
+      if (issues.length === 0) {
+        console.log("Passed. Zero portability or hygiene issues found.");
+      } else {
+        console.log(`Found ${errors.length} error(s), ${warns.length} warning(s), ${infos.length} info(s):\n`);
+        for (const issue of issues) {
+          console.log(`[${issue.severity.toUpperCase()}] (${issue.code}) ${issue.message}`);
+          if (issue.fix) console.log(`    fix: ${issue.fix}`);
+        }
+      }
+    }
+    return passed ? 0 : 1;
   }
 
   throw new Error(`Unknown command "${parsed.command}". Run "sksync --help".`);

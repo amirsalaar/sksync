@@ -46,6 +46,8 @@ Declare optional named bundles inside `catalog/marketplace.json` (or `catalog/pr
 ## Compatibility Checklist
 
 - Omit `"pluginRoot": "."` from `.claude-plugin/marketplace.json` metadata so `npx skills add owner/repo --list` discovers all plugin skills without `--full-depth`.
+- Do not wrap standalone skills inside `plugins/<name>/` with zero non-skill components — put them under `skills/<name>/SKILL.md` (`SKILL_ONLY_PLUGIN`).
+- Do not use `commands/` in portable plugins — convert commands to `skills/<name>/SKILL.md` (`NON_PORTABLE_COMMANDS`), and place `hooks.json` at plugin root for native Antigravity discovery (`HOOK_PATH_NOT_PORTABLE`).
 - Keep each skill exactly one level deep (`skills/<name>/SKILL.md`) with frontmatter `name` matching the directory name.
 - Keep `description` concise (<= 400 chars / ~100 tokens) and `SKILL.md` under 500 lines; move long tables and runbooks into `references/`.
-- Validate discovery before publishing with `sksync add . --dry-run` (in an isolated `HOME`) and `npx skills add . --list`.
+- Validate before publishing with `sksync validate . --strict`, `sksync add . --dry-run` (in an isolated `HOME`), and `npx skills add . --list`.

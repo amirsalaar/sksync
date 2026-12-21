@@ -37,6 +37,7 @@ Read `SKILL.md`, every file in `references/`, and every file in `scripts/` (neve
 ### 4. Suite Coupling & Dead Artifacts
 - Flag unresolved citation IDs, broken relative links, or instructions that route to uninstalled sibling skills.
 - Flag duplicated content repeated verbatim between `SKILL.md` and `references/`.
+- Run `sksync validate . --strict` on candidate marketplace repos to catch `SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, and `PLUGIN_ROOT_DOT`.
 
 ### 5. Script & Security Check
 - Inspect all `scripts/` and shell snippets for:

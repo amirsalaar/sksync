@@ -67,7 +67,8 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 | `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
 | `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
 | `sksync list [-p\|-g] [--json]` | Display sources, pinned SHAs, and managed symlinks |
-| `sksync doctor [-p\|-g] [--json]` | Audit broken symlinks, duplicates (including project vs global), broken hooks, stale caches, and prompt budget |
+| `sksync doctor [-p\|-g] [--strict] [--json]` | Audit broken symlinks, duplicates, broken hooks, stale caches, source portability, and prompt budget |
+| `sksync validate [path] [--strict] [--json]` | Lint a marketplace/skills repo in CI (`SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, `PLUGIN_ROOT_DOT`, skill hygiene) |
 | `sksync self-update [--ref <tag\|main>]` | Preflight-check and update global `sksync` to the latest GitHub Release (with automatic rollback on failure) |
 
 ### Global vs. Project Scope (`-g` / `-p`)
