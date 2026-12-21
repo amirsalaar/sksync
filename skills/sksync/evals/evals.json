@@ -28,10 +28,10 @@
     {
       "id": 3,
       "prompt": "We want our team repo org/agent-kit to work with both sksync (with eng and pm profiles) and npx skills without duplicating SKILL.md files. How should we structure the repo?",
-      "expected_output": "Loads references/marketplace-authoring.md and recommends Agent Plugins 1.0 layout (catalog/marketplace.json with optional profiles eng/pm, plugins/<name>/plugin.json + skills/<skill>/SKILL.md), warns to omit metadata.pluginRoot '.' so npx skills discovers all skills, and gives validation commands.",
+      "expected_output": "Loads references/marketplace-authoring.md and recommends Agent Plugins v1.1.0 (v1.0 compatible) layout (catalog/marketplace.json with optional profiles eng/pm, plugins/<name>/plugin.json + skills/<skill>/SKILL.md), warns to omit metadata.pluginRoot '.' so npx skills discovers all skills, and gives validation commands.",
       "files": [],
       "assertions": [
-        "Recommends Agent Plugins 1.0 catalog/marketplace.json with a profiles block defining eng and pm",
+        "Recommends Agent Plugins v1.1.0 (v1.0 compatible) catalog/marketplace.json with a profiles block defining eng and pm",
         "Explicitly warns to omit metadata.pluginRoot '.' from .claude-plugin/marketplace.json for npx skills compatibility",
         "Recommends verifying with npx skills add . --list and sksync dry-run"
       ]

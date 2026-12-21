@@ -108,6 +108,7 @@ Read [references/marketplace-authoring.md](references/marketplace-authoring.md) 
 | `ANTIGRAVITY_PLUGIN_DUPLICATE` | Plugin in `plugins.json` overlaps `skills.json` without `exclude` | Run `sksync sync` to update `exclude` on the `~/.agents/skills` entry. |
 | `SKILL_ONLY_PLUGIN` / `NON_PORTABLE_COMMANDS` | Wrapper pseudo-plugin or Claude-only `commands/` dir | Move standalone skills to `skills/<name>/SKILL.md` and convert commands to skills. |
 | `HOOK_PATH_NOT_PORTABLE` | `hooks/hooks.json` without root `hooks.json` | Add root `hooks.json` for native Antigravity discovery. |
+| `MISSING_AGENT_PLUGINS_MANIFEST` | Harness-specific manifest without root Agent Plugins `v1.1.0` `plugin.json` | Add an additive root `plugin.json` (`$schema: .../1.1.0/plugin.schema.json`) while keeping overlays intact. |
 | `BROKEN_HOOK_BINARY` | Deleted tool left an orphaned hook entry | Back up the reported settings file and remove the orphaned hook object. |
 | `HERMES_MISSING_EXTERNAL_DIR` | Hermes `skills.external_dirs` lacks `~/.agents/skills` | Enable `"hermes"` in `config.json` and run `sksync sync`. |
 | `Source "..." does not define profile "..."` | Requested `--profile` missing in catalog | Check `catalog/marketplace.json` or drop `--profile`. |

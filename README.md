@@ -1,5 +1,9 @@
 # sksync
 
+[![CI](https://github.com/amirsalaar/sksync/actions/workflows/ci.yml/badge.svg)](https://github.com/amirsalaar/sksync/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amirsalaar/sksync)](https://github.com/amirsalaar/sksync/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 An opinionated, symlink-first CLI for syncing remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`) without copying files or double-loading skills.
 
 ## Why sksync
@@ -68,7 +72,7 @@ See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
 | `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
 | `sksync list [-p\|-g] [--json]` | Display sources, pinned SHAs, and managed symlinks |
 | `sksync doctor [-p\|-g] [--strict] [--json]` | Audit broken symlinks, duplicates, broken hooks, stale caches, source portability, and prompt budget |
-| `sksync validate [path] [--strict] [--json]` | Lint a marketplace/skills repo in CI (`SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, `PLUGIN_ROOT_DOT`, skill hygiene) |
+| `sksync validate [path] [--strict] [--json]` | Lint a marketplace/skills repo in CI (`SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, `PLUGIN_ROOT_DOT`, `MISSING_AGENT_PLUGINS_MANIFEST`, skill hygiene) |
 | `sksync self-update [--ref <tag\|main>]` | Preflight-check and update global `sksync` to the latest GitHub Release (with automatic rollback on failure) |
 
 ### Global vs. Project Scope (`-g` / `-p`)

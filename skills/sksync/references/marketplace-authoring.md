@@ -4,14 +4,14 @@
 
 ## Supported Repository Layouts
 
-1. **Agent Plugins 1.0 dual-purpose marketplace (recommended for teams):**
+1. **Agent Plugins v1.1.0 (v1.0 compatible) dual-purpose marketplace (recommended for teams):**
    ```text
    repo/
    ├── catalog/marketplace.json          # Canonical catalog + optional "profiles"
    ├── .claude-plugin/marketplace.json   # Generated Claude Code index (omit metadata.pluginRoot: ".")
    ├── .agents/plugins/marketplace.json  # Generated Codex index
    ├── plugins/<plugin>/
-   │   ├── plugin.json                   # Portable Agent Plugins 1.0 manifest
+   │   ├── plugin.json                   # Portable Agent Plugins v1.1.0 manifest
    │   ├── .claude-plugin/plugin.json    # Generated Claude overlay
    │   ├── skills/<skill>/SKILL.md       # Bundled skills
    │   ├── agents/ commands/ hooks/      # Optional Claude-native extensions
