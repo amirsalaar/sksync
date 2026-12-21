@@ -62,15 +62,123 @@ jobs:
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
-  release:
+  sign-macos:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
-      - name: Download artifacts
+      - name: Download macOS binaries
         uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+          pattern: sksync-darwin-*
+
+      - name: Check Apple signing secrets
+        id: check
+        env:
+          CERT_B64: ${{ secrets.DEVELOPER_ID_CERT_BASE64 }}
+          CERT_PW: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          AID: ${{ secrets.APPLE_ID }}
+          APW: ${{ secrets.APPLE_ID_PASSWORD }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n "$CERT_B64" && -n "$CERT_PW" && -n "$AID" && -n "$APW" && -n "$TEAM" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Apple signing secrets missing (need DEVELOPER_ID_CERT_BASE64, DEVELOPER_ID_CERT_PASSWORD, APPLE_ID, APPLE_ID_PASSWORD, APPLE_TEAM_ID). Publishing unsigned macOS binaries."
+          fi
+
+      - name: Import Developer ID certificate
+        if: steps.check.outputs.configured == 'true'
+        env:
+          CERT_BASE64: ${{ secrets.DEVELOPER_ID_CERT_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CERT_FILE=$(mktemp "$RUNNER_TEMP/cert.XXXXXX.p12")
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          trap 'rm -f "$CERT_FILE"' EXIT
+          chmod 600 "$CERT_FILE"
+          echo "$CERT_BASE64" | base64 -D > "$CERT_FILE"
+          KEYCHAIN_PASS="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security import "$CERT_FILE" \
+            -P "$CERT_PASSWORD" \
+            -A -t cert -f pkcs12 \
+            -k "$KEYCHAIN"
+          rm -f "$CERT_FILE"
+          security set-key-partition-list -S apple-tool:,apple: \
+            -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
+          KEYCHAINS=("$KEYCHAIN")
+          while IFS= read -r kc; do
+            kc="${kc#"${kc%%[![:space:]]*}"}"
+            kc="${kc//\"/}"
+            [[ -n "$kc" ]] && KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${KEYCHAINS[@]}"
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" \
+            | grep "Developer ID Application" \
+            | head -1 \
+            | sed -n 's/.*"\([^"]*\)".*/\1/p')
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::Developer ID Application certificate not found"
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "Certificate imported: $IDENTITY"
+
+      - name: Sign and notarize macOS binaries
+        if: steps.check.outputs.configured == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for bin in dist/sksync-darwin-arm64 dist/sksync-darwin-x64; do
+            chmod +x "$bin"
+            codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$bin"
+            codesign --verify --strict --verbose=2 "$bin"
+            ZIP="$RUNNER_TEMP/$(basename "$bin").zip"
+            rm -f "$ZIP"
+            ditto -c -k --keepParent "$bin" "$ZIP"
+            xcrun notarytool submit "$ZIP" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait
+            rm -f "$ZIP"
+          done
+
+      - name: Cleanup keychain
+        if: always() && steps.check.outputs.configured == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+
+      - name: Upload macOS binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: sksync-darwin-signed
+          path: dist/sksync-darwin-*
+          if-no-files-found: error
+
+  release:
+    needs: [build, sign-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Linux binary
+        uses: actions/download-artifact@v4
+        with:
+          name: sksync-linux-x64
+          path: dist
+
+      - name: Download macOS binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: sksync-darwin-signed
+          path: dist
 
       - name: Generate checksums
         run: |
