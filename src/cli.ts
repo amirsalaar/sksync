@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 import pkg from "../package.json";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as readline from "node:readline/promises";
 import {
   loadConfig,
@@ -770,7 +771,19 @@ export async function main(
   throw new Error(`Unknown command "${parsed.command}". Run "sksync --help".`);
 }
 
-if (import.meta.main) {
+function isMainModule(): boolean {
+  const selfPath = fileURLToPath(import.meta.url);
+  if (selfPath.startsWith("/$bunfs/")) return true;
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === realpathSync(selfPath);
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   const argv = process.argv.slice(2);
   const parsed = parseArgs(argv);
   const checkPromise = shouldCheckForUpdates({

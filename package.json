@@ -25,7 +25,8 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit",
-    "build": "bun build --compile src/cli.ts --outfile dist/sksync"
+    "build": "bun build --compile src/cli.ts --outfile dist/sksync",
+    "build:npm": "bun build --target=node src/cli.ts --outfile dist/cli.js && node -e \"const fs=require('node:fs');const s=fs.readFileSync('dist/cli.js','utf8').replace(/^#!.*\\n(\\/\\/ @bun\\n)?/,'');fs.writeFileSync('dist/cli.js','#!/usr/bin/env node\\n'+s);fs.chmodSync('dist/cli.js',0o755);\""
   },
   "keywords": [
     "agent-skills",
@@ -42,7 +43,8 @@
     "dotfiles"
   ],
   "engines": {
-    "bun": ">=1.1.0"
+    "bun": ">=1.1.0",
+    "node": ">=18"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

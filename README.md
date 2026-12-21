@@ -23,10 +23,10 @@ Teams running multiple coding agents hit the same four problems:
 
 ## Quickstart
 
-Requires [Bun](https://bun.sh) >= 1.1.0 and `git` (prebuilt standalone binaries for **Linux x64**, **macOS ARM64**, and **macOS Intel x64** are also published on [GitHub Releases](https://github.com/amirsalaar/sksync/releases)).
+Requires [Bun](https://bun.sh) >= 1.1.0 (or Node.js >= 18 once published to npm) and `git`. Prebuilt standalone binaries for **Linux x64**, **macOS ARM64**, and **macOS Intel x64** are published on [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
 
 ```bash
-# Install globally from GitHub
+# Install globally from GitHub via Bun (or run with bunx / npx / pnpx once published to npm)
 bun add -g github:amirsalaar/sksync
 
 # 1. Initialize ~/.config/sksync/config.json (auto-detects installed harnesses)

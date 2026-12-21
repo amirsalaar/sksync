@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const REPO_SLUG = "amirsalaar/sksync";
 const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
@@ -195,7 +196,7 @@ async function verifyRefExists(ref: string, timeoutMs: number = 5000): Promise<b
   }
 }
 
-export function detectBunGlobalInstall(metaPath: string = import.meta.path): boolean {
+export function detectBunGlobalInstall(metaPath: string = fileURLToPath(import.meta.url)): boolean {
   // Compiled Bun standalone binaries run from virtual /$bunfs/ path
   if (metaPath.startsWith("/$bunfs/")) return false;
   return metaPath.includes("install/global/node_modules/sksync");
@@ -208,7 +209,7 @@ export async function runSelfUpdate(options: {
   metaPath?: string;
 }): Promise<number> {
   const env = options.env ?? process.env;
-  const metaPath = options.metaPath ?? import.meta.path;
+  const metaPath = options.metaPath ?? fileURLToPath(import.meta.url);
 
   let targetRef: string;
   if (options.explicitRef) {
@@ -233,6 +234,8 @@ export async function runSelfUpdate(options: {
     console.log(
       `Current sksync is not a Bun global install (${metaPath}).\n` +
         `Update manually with:\n` +
+        `  npm install -g sksync@latest\n` +
+        `  pnpm add -g sksync@latest\n` +
         `  bun remove -g sksync && bun add -g github:${REPO_SLUG}#${targetRef}\n` +
         `or download release ${targetRef} from https://github.com/${REPO_SLUG}/releases`,
     );

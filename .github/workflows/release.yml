@@ -198,3 +198,51 @@ jobs:
             dist/checksums.txt \
             --title "sksync ${GITHUB_REF_NAME}" \
             --generate-notes
+
+  publish-npm:
+    needs: [build, sign-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Node-compatible bundle and prepare npm package
+        run: |
+          set -euo pipefail
+          bun run build:npm
+          # Rewrite bin and files strictly for the published npm tarball (keeps GitHub installs working via src/cli.ts)
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.bin = { sksync: "./dist/cli.js" };
+            pkg.files = ["dist/cli.js", "skills", "schemas", "README.md", "LICENSE"];
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
+          node dist/cli.js --version
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [[ -n "${NODE_AUTH_TOKEN}" ]]; then
+            npm publish --provenance --access public
+          else
+            echo "::warning::NPM_TOKEN secret not configured; skipping npm publish."
+          fi
