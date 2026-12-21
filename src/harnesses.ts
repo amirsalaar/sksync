@@ -282,44 +282,142 @@ function syncAntigravityPluginsAndSkills(options: {
   return { notes, managedFiles };
 }
 
+function readClaudePluginState(
+  claudeDir: string,
+  scope: "user" | "project",
+  projectClaudeDir?: string,
+): { marketplaces: Set<string>; installedAndEnabled: Set<string> } {
+  const marketplaces = new Set<string>();
+  const installed = new Set<string>();
+  const installedAndEnabled = new Set<string>();
+
+  const knownPath = join(claudeDir, "plugins", "known_marketplaces.json");
+  if (existsSync(knownPath)) {
+    try {
+      const known = JSON.parse(readFileSync(knownPath, "utf8")) as unknown;
+      if (isRecord(known)) {
+        for (const name of Object.keys(known)) marketplaces.add(name);
+      }
+    } catch {
+      // Fall back to CLI registration
+    }
+  }
+
+  const installedPath = join(claudeDir, "plugins", "installed_plugins.json");
+  if (existsSync(installedPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(installedPath, "utf8")) as unknown;
+      if (isRecord(parsed) && isRecord(parsed.plugins)) {
+        for (const [id, records] of Object.entries(parsed.plugins)) {
+          if (
+            Array.isArray(records) &&
+            records.some(
+              (r) => isRecord(r) && typeof r.installPath === "string" && existsSync(r.installPath),
+            )
+          ) {
+            installed.add(id);
+          }
+        }
+      }
+    } catch {
+      // Fall back to CLI install
+    }
+  }
+
+  const settingsPath =
+    scope === "project" && projectClaudeDir
+      ? join(projectClaudeDir, "settings.json")
+      : join(claudeDir, "settings.json");
+  if (existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as unknown;
+      if (isRecord(settings) && isRecord(settings.enabledPlugins)) {
+        for (const [id, enabled] of Object.entries(settings.enabledPlugins)) {
+          if (enabled === true && installed.has(id)) {
+            installedAndEnabled.add(id);
+          }
+        }
+      }
+    } catch {
+      // Fall back to CLI install
+    }
+  }
+
+  return { marketplaces, installedAndEnabled };
+}
+
+function readCodexPluginState(codexDir: string): {
+  marketplaces: Set<string>;
+  installedAndEnabled: Set<string>;
+} {
+  const marketplaces = new Set<string>();
+  const installedAndEnabled = new Set<string>();
+  const configTomlPath = join(codexDir, "config.toml");
+  if (!existsSync(configTomlPath)) {
+    return { marketplaces, installedAndEnabled };
+  }
+
+  let currentPlugin: string | null = null;
+  try {
+    const lines = readFileSync(configTomlPath, "utf8").split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const mpMatch = line.match(/^\[marketplaces\.([a-zA-Z0-9._-]+|"[^"]+")\]$/);
+      if (mpMatch?.[1]) {
+        marketplaces.add(mpMatch[1].replace(/^"|"$/g, ""));
+        currentPlugin = null;
+        continue;
+      }
+      const pluginMatch = line.match(/^\[plugins\."([^"]+)"\]$/);
+      if (pluginMatch?.[1]) {
+        currentPlugin = pluginMatch[1];
+        continue;
+      }
+      if (line.startsWith("[")) {
+        currentPlugin = null;
+        continue;
+      }
+      if (currentPlugin && /^enabled\s*=\s*true\b/.test(line)) {
+        const atIdx = currentPlugin.lastIndexOf("@");
+        if (atIdx > 0) {
+          const pluginName = currentPlugin.slice(0, atIdx);
+          const marketplace = currentPlugin.slice(atIdx + 1);
+          const cacheDir = join(codexDir, "plugins", "cache", marketplace, pluginName);
+          if (existsSync(cacheDir)) {
+            installedAndEnabled.add(currentPlugin);
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall back to CLI install
+  }
+
+  return { marketplaces, installedAndEnabled };
+}
+
 function syncCodexPlugins(
   plugins: readonly ResolvedCodexPlugin[],
+  codexDir: string,
   dryRun: boolean,
+  offline: boolean,
   env: NodeJS.ProcessEnv,
   notes: string[],
 ): void {
   if (plugins.length === 0) return;
-  if (!commandExists("codex", env)) {
-    notes.push("codex CLI not found; skipped native Codex plugin installation.");
-    return;
-  }
 
-  const marketplaces = new Set(plugins.map((p) => p.marketplaceSource));
-  for (const source of marketplaces) {
-    if (dryRun) {
-      notes.push(`[dry-run] codex plugin marketplace add ${source}`);
-    } else {
-      try {
-        execFileSync("codex", ["plugin", "marketplace", "add", source], {
-          env,
-          stdio: "ignore",
-        });
-      } catch {
-        // Already added or offline; proceed to add attempt
-      }
-    }
-  }
+  const current = readCodexPluginState(codexDir);
+  const missingMarketplaces = new Map<string, string>();
+  const pendingPlugins: ResolvedCodexPlugin[] = [];
 
   for (const plugin of plugins) {
     const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
-    if (dryRun) {
-      notes.push(`[dry-run] codex plugin add ${selector}`);
+    if (current.installedAndEnabled.has(selector)) {
+      notes.push(`Codex plugin already installed: ${selector}`);
     } else {
-      try {
-        execFileSync("codex", ["plugin", "add", selector], { env, stdio: "ignore" });
-        notes.push(`ensured Codex plugin: ${selector}`);
-      } catch {
-        notes.push(`warning: failed to install Codex plugin ${selector}`);
+      pendingPlugins.push(plugin);
+      if (!current.marketplaces.has(plugin.marketplaceName)) {
+        missingMarketplaces.set(plugin.marketplaceName, plugin.marketplaceSource);
       }
     }
     if (plugin.skillNames.length > 0) {
@@ -328,24 +426,96 @@ function syncCodexPlugins(
       );
     }
   }
+
+  if (pendingPlugins.length === 0) return;
+  if (offline) {
+    notes.push(
+      `offline: skipped installing ${pendingPlugins.length} missing Codex plugin(s).`,
+    );
+    return;
+  }
+  if (!commandExists("codex", env)) {
+    notes.push("codex CLI not found; skipped native Codex plugin installation.");
+    return;
+  }
+
+  for (const source of missingMarketplaces.values()) {
+    if (dryRun) {
+      notes.push(`[dry-run] codex plugin marketplace add ${source}`);
+    } else {
+      try {
+        execFileSync("codex", ["plugin", "marketplace", "add", source], {
+          env,
+          stdio: "ignore",
+          timeout: 30_000,
+        });
+      } catch {
+        // Already added or failed; proceed to add attempt
+      }
+    }
+  }
+
+  for (const plugin of pendingPlugins) {
+    const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
+    if (dryRun) {
+      notes.push(`[dry-run] codex plugin add ${selector}`);
+    } else {
+      try {
+        execFileSync("codex", ["plugin", "add", selector], {
+          env,
+          stdio: "ignore",
+          timeout: 30_000,
+        });
+        notes.push(`ensured Codex plugin: ${selector}`);
+      } catch {
+        notes.push(`warning: failed to install Codex plugin ${selector}`);
+      }
+    }
+  }
 }
 
 function syncClaudePlugins(
   plugins: readonly ResolvedClaudePlugin[],
+  claudeDir: string,
   scope: "user" | "project",
   cwd: string | undefined,
   dryRun: boolean,
+  offline: boolean,
   env: NodeJS.ProcessEnv,
   notes: string[],
 ): void {
   if (plugins.length === 0) return;
+
+  const projectClaudeDir = cwd ? join(cwd, ".claude") : undefined;
+  const current = readClaudePluginState(claudeDir, scope, projectClaudeDir);
+  const missingMarketplaces = new Map<string, string>();
+  const pendingPlugins: ResolvedClaudePlugin[] = [];
+
+  for (const plugin of plugins) {
+    const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
+    if (current.installedAndEnabled.has(selector)) {
+      notes.push(`Claude plugin already installed (${scope}): ${selector}`);
+    } else {
+      pendingPlugins.push(plugin);
+      if (!current.marketplaces.has(plugin.marketplaceName)) {
+        missingMarketplaces.set(plugin.marketplaceName, plugin.marketplaceSource);
+      }
+    }
+  }
+
+  if (pendingPlugins.length === 0) return;
+  if (offline) {
+    notes.push(
+      `offline: skipped installing ${pendingPlugins.length} missing Claude plugin(s).`,
+    );
+    return;
+  }
   if (!commandExists("claude", env)) {
     notes.push("claude CLI not found; skipped native Claude plugin installation.");
     return;
   }
 
-  const marketplaces = new Set(plugins.map((p) => p.marketplaceSource));
-  for (const source of marketplaces) {
+  for (const source of missingMarketplaces.values()) {
     if (dryRun) {
       notes.push(`[dry-run] claude plugin marketplace add ${source}`);
     } else {
@@ -362,7 +532,7 @@ function syncClaudePlugins(
     }
   }
 
-  for (const plugin of plugins) {
+  for (const plugin of pendingPlugins) {
     const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
     const args = ["plugin", "install", selector];
     if (scope === "project") args.push("--scope", "project");
@@ -452,6 +622,7 @@ export function projectToHarnesses(options: {
   codexPlugins?: readonly ResolvedCodexPlugin[];
   state: SksyncState;
   dryRun: boolean;
+  offline?: boolean;
   env?: NodeJS.ProcessEnv;
 }): HarnessSyncResult[] {
   const {
@@ -464,6 +635,7 @@ export function projectToHarnesses(options: {
     codexPlugins = [],
     state,
     dryRun,
+    offline = false,
   } = options;
   const env = options.env ?? process.env;
 
@@ -486,7 +658,7 @@ export function projectToHarnesses(options: {
     if (harness === "codex") {
       const notes: string[] = [];
       if (codexPlugins.length > 0) {
-        syncCodexPlugins(codexPlugins, dryRun, env, notes);
+        syncCodexPlugins(codexPlugins, paths.codexDir, dryRun, offline, env, notes);
       }
       notes.push(`Codex reads ${paths.canonicalSkillsDir} natively (${canonicalSkills.size} skills).`);
       results.push({
@@ -522,7 +694,7 @@ export function projectToHarnesses(options: {
 
     if (harness === "claude-code") {
       const notes: string[] = [];
-      syncClaudePlugins(claudePlugins, "user", undefined, dryRun, env, notes);
+      syncClaudePlugins(claudePlugins, paths.claudeDir, "user", undefined, dryRun, offline, env, notes);
 
       const pluginOwnedSkills = getClaudePluginDeliveredSkills(paths.claudeDir, env);
       for (const cp of claudePlugins) {
@@ -627,6 +799,7 @@ export function projectToProjectHarnesses(options: {
   codexPlugins?: readonly ResolvedCodexPlugin[];
   state: SksyncState;
   dryRun: boolean;
+  offline?: boolean;
   env?: NodeJS.ProcessEnv;
 }): { results: HarnessSyncResult[]; managedRelPaths: string[] } {
   const {
@@ -639,6 +812,7 @@ export function projectToProjectHarnesses(options: {
     codexPlugins = [],
     state,
     dryRun,
+    offline = false,
   } = options;
   const env = options.env ?? process.env;
 
@@ -689,7 +863,7 @@ export function projectToProjectHarnesses(options: {
       }
       const notes: string[] = [];
       if (harness === "codex" && codexPlugins.length > 0) {
-        syncCodexPlugins(codexPlugins, dryRun, env, notes);
+        syncCodexPlugins(codexPlugins, globalPaths.codexDir, dryRun, offline, env, notes);
       }
       notes.push(`${harness} reads .agents/skills natively (${projectSkills.size} managed skill(s)).`);
       results.push({
@@ -703,7 +877,16 @@ export function projectToProjectHarnesses(options: {
 
     if (harness === "claude-code") {
       const notes: string[] = [];
-      syncClaudePlugins(claudePlugins, "project", projectPaths.projectRoot, dryRun, env, notes);
+      syncClaudePlugins(
+        claudePlugins,
+        globalPaths.claudeDir,
+        "project",
+        projectPaths.projectRoot,
+        dryRun,
+        offline,
+        env,
+        notes,
+      );
 
       const pluginOwnedSkills = getClaudePluginDeliveredSkills(
         globalPaths.claudeDir,

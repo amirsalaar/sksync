@@ -348,6 +348,7 @@ export function runSync(
       codexPlugins: resolved.codexPlugins,
       state,
       dryRun: options.dryRun,
+      offline: options.offline,
       env,
     });
     harnessResults = projected.results;
@@ -367,6 +368,7 @@ export function runSync(
       codexPlugins: resolved.codexPlugins,
       state,
       dryRun: options.dryRun,
+      offline: options.offline,
       env,
     });
   }
