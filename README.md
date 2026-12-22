@@ -1,6 +1,7 @@
 # sksync
 
 [![CI](https://github.com/amirsalaar/sksync/actions/workflows/ci.yml/badge.svg)](https://github.com/amirsalaar/sksync/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/sksync-cli)](https://www.npmjs.com/package/sksync-cli)
 [![Release](https://img.shields.io/github/v/release/amirsalaar/sksync)](https://github.com/amirsalaar/sksync/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -23,17 +24,26 @@ Teams running multiple coding agents hit the same four problems:
 
 ## Quickstart
 
-Requires [Bun](https://bun.sh) >= 1.1.0 (or Node.js >= 18 once published to npm) and `git`. Prebuilt standalone binaries for **Linux x64**, **macOS ARM64**, and **macOS Intel x64** are published on [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
+Install via **npm / pnpm / Bun** (requires Node.js >= 18 or [Bun](https://bun.sh) >= 1.1.0, plus `git`), or download prebuilt standalone binaries (**Linux x64**, Apple-signed & notarized **macOS ARM64** and **macOS Intel x64**) from [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
+
+The npm package is **`sksync-cli`**; the installed CLI command is **`sksync`**.
 
 ```bash
-# Install globally from GitHub via Bun (or via npm as sksync-cli: bunx / npx / pnpx sksync-cli)
-bun add -g github:amirsalaar/sksync
+# Run without installing (npm / pnpm / Bun)
+npx sksync-cli init
+pnpx sksync-cli init
+bunx sksync-cli init
+
+# Or install globally
+npm install -g sksync-cli
+# pnpm add -g sksync-cli
+# bun add -g github:amirsalaar/sksync
 
 # 1. Initialize ~/.config/sksync/config.json (auto-detects installed harnesses)
 sksync init
 
 # 2. Add remote marketplaces or skill repos
-sksync add org/team-ai-toolkit --profile dev --claude-plugins
+sksync add org/team-ai-toolkit --profile dev --claude-plugins --antigravity-plugins
 sksync add you/personal-configs --profile core
 sksync add openclaw/gogcli
 
@@ -43,9 +53,9 @@ sksync doctor
 
 ## Install for Coding Agents
 
-Give this instruction to Claude Code, Codex, Pi, Hermes, Cursor, or OpenCode to install `sksync` and its bundled skill (`skills/sksync/SKILL.md`):
+Give this instruction to Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, or Antigravity to install `sksync` and its bundled skill (`skills/sksync/SKILL.md`):
 
-> Install `sksync` globally using Bun (`command -v bun || curl -fsSL https://bun.sh/install | bash`, then `bun add -g github:amirsalaar/sksync` and verify `sksync --version`). Initialize `~/.config/sksync/config.json` with `sksync init`, install the `sksync` skill via `sksync add amirsalaar/sksync`, and run `sksync doctor` to verify all harnesses.
+> Install `sksync` globally (`npm install -g sksync-cli` or `bun add -g github:amirsalaar/sksync`, then verify `sksync --version`). Initialize `~/.config/sksync/config.json` with `sksync init`, install the `sksync` skill via `sksync add amirsalaar/sksync`, and run `sksync doctor` to verify all harnesses.
 
 Or install just the skill with `npx skills`:
 

@@ -35,15 +35,18 @@ Keep one canonical `~/.agents/skills` symlink root fed by remote Git repositorie
 command -v sksync && sksync --version
 ```
 
-If missing, install Bun if needed and install globally from GitHub:
+If missing, install globally via npm/pnpm/Bun (npm package: `sksync-cli`, CLI command: `sksync`):
 
 ```bash
+# Node.js >= 18 (npm / pnpm) or zero-install (npx / pnpx / bunx sksync-cli)
+npm install -g sksync-cli
+# or via Bun directly from GitHub:
 command -v bun >/dev/null 2>&1 || curl -fsSL https://bun.sh/install | bash
 bun add -g github:amirsalaar/sksync
 sksync --version
 ```
 
-Update later with `sksync self-update` (supports `--ref <tag|main>`, preflight-checks GitHub, and rolls back automatically on install failure).
+Update Bun-global installs with `sksync self-update` (supports `--ref <tag|main>`, preflight-checks GitHub, and rolls back automatically on install failure), or `npm install -g sksync-cli@latest` / `pnpm add -g sksync-cli@latest`.
 
 ## 2. Bootstrap a New Machine
 

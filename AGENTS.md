@@ -4,22 +4,26 @@
 
 ## Installing `sksync` (for Coding Agents)
 
-```bash
-# 1. Ensure Bun >= 1.1.0 is available
-command -v bun >/dev/null 2>&1 || curl -fsSL https://bun.sh/install | bash
+The npm package name is **`sksync-cli`** (CLI command: **`sksync`**):
 
-# 2. Install sksync globally from GitHub
+```bash
+# Option 1: npm / pnpm (requires Node.js >= 18)
+npm install -g sksync-cli
+# or zero-install: npx sksync-cli --version / pnpx sksync-cli --version / bunx sksync-cli --version
+
+# Option 2: Bun from GitHub (requires Bun >= 1.1.0)
+command -v bun >/dev/null 2>&1 || curl -fsSL https://bun.sh/install | bash
 bun add -g github:amirsalaar/sksync
 
-# 3. Verify CLI is on PATH
+# Verify CLI is on PATH
 sksync --version
 
-# 4. Initialize and install the bundled sksync skill (add --skill sksync to omit optional skill-audit)
+# Initialize and install the bundled sksync skill (add --skill sksync to omit optional skill-audit)
 sksync init
 sksync add amirsalaar/sksync
 ```
 
-If `~/.bun/bin` is missing from `PATH`, add `export PATH="$HOME/.bun/bin:$PATH"` to the shell profile before running step 3. Update later with `sksync self-update`.
+If `~/.bun/bin` is missing from `PATH`, add `export PATH="$HOME/.bun/bin:$PATH"` to the shell profile. Update Bun-global installs with `sksync self-update` (or `npm install -g sksync-cli@latest` / `pnpm add -g sksync-cli@latest`).
 
 ## Repository Layout
 
@@ -60,6 +64,7 @@ Run all checks before committing:
 bun run typecheck
 bun test
 bun run build
-bun src/cli.ts validate . --strict
+bun run build:npm
+node dist/cli.js validate . --strict
 npx --yes skills add . --list
 ```
