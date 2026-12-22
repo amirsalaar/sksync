@@ -319,16 +319,19 @@ export async function runSelfUpdate(options: {
   if (method === "npm-global" || method === "pnpm-global") {
     const isNpm = method === "npm-global";
     const bin = isNpm ? "npm" : "pnpm";
-    const baseArgs = isNpm ? ["install", "-g"] : ["add", "-g"];
+    const baseArgs = isNpm ? ["install", "-g", "--prefer-online"] : ["add", "-g"];
     const spec = options.explicitRef && !parseSemver(targetRef)
       ? `github:${REPO_SLUG}#${targetRef}`
       : `${NPM_PACKAGE}@${targetVersion}`;
     try {
       execFileSync(bin, [...baseArgs, spec], { env, stdio: "inherit" });
     } catch {
-      console.error(`Install of ${spec} failed. Attempting rollback to ${NPM_PACKAGE}@${options.currentVersion}...`);
+      console.error(
+        `Install of ${spec} failed (if just released, npm CDN may still be propagating — retry in ~1 minute).\n` +
+          `Attempting rollback to ${NPM_PACKAGE}@${options.currentVersion}...`,
+      );
       try {
-        execFileSync(bin, [...baseArgs, `${NPM_PACKAGE}@${options.currentVersion}`], {
+        execFileSync(bin, [...(isNpm ? ["install", "-g"] : ["add", "-g"]), `${NPM_PACKAGE}@${options.currentVersion}`], {
           env,
           stdio: "inherit",
         });
