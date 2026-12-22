@@ -17,9 +17,9 @@ jobs:
           - os: ubuntu-latest
             asset: sksync-linux-x64
             target: ""
-          - os: macos-latest
+          - os: ubuntu-latest
             asset: sksync-darwin-arm64
-            target: ""
+            target: "--target=bun-darwin-arm64"
           - os: ubuntu-latest
             asset: sksync-darwin-x64
             target: "--target=bun-darwin-x64"
@@ -203,7 +203,7 @@ jobs:
             --generate-notes
 
   publish-npm:
-    needs: [build, sign-macos]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
