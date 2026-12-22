@@ -5,7 +5,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const REPO_SLUG = "amirsalaar/sksync";
+export const NPM_PACKAGE = "sksync-cli";
 const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
+const LATEST_NPM_API = `https://registry.npmjs.org/${NPM_PACKAGE}/latest`;
 const SUCCESS_TTL_MS = 24 * 60 * 60 * 1000;
 const FAILURE_BACKOFF_MS = 6 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 1500;
@@ -100,28 +102,73 @@ export type LatestRelease = {
   htmlUrl: string;
 };
 
-export async function fetchLatestRelease(timeoutMs: number = FETCH_TIMEOUT_MS): Promise<LatestRelease | null> {
+export async function fetchLatestNpmRelease(
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<LatestRelease | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(LATEST_RELEASE_API, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "sksync" },
+    const res = await fetch(LATEST_NPM_API, {
+      headers: { Accept: "application/json", "User-Agent": "sksync" },
       signal: controller.signal,
     });
     if (!res.ok) return null;
     const data = (await res.json()) as Record<string, unknown>;
-    const tagName = typeof data.tag_name === "string" ? data.tag_name.trim() : "";
-    const htmlUrl =
-      typeof data.html_url === "string"
-        ? data.html_url
-        : `https://github.com/${REPO_SLUG}/releases/tag/${tagName}`;
-    if (!tagName || !parseSemver(tagName)) return null;
-    return { tagName, version: tagName.replace(/^v/i, ""), htmlUrl };
+    const version = typeof data.version === "string" ? data.version.trim() : "";
+    if (!version || !parseSemver(version)) return null;
+    return {
+      tagName: `v${version}`,
+      version,
+      htmlUrl: `https://www.npmjs.com/package/${NPM_PACKAGE}/v/${version}`,
+    };
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function pickNewestRelease(
+  candidates: ReadonlyArray<LatestRelease | null>,
+): LatestRelease | null {
+  let best: LatestRelease | null = null;
+  for (const cand of candidates) {
+    if (!cand || !parseSemver(cand.version)) continue;
+    if (!best || isNewerVersion(cand.version, best.version)) {
+      best = cand;
+    }
+  }
+  return best;
+}
+
+export async function fetchLatestRelease(timeoutMs: number = FETCH_TIMEOUT_MS): Promise<LatestRelease | null> {
+  const fetchGithub = async (): Promise<LatestRelease | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(LATEST_RELEASE_API, {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "sksync" },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as Record<string, unknown>;
+      const tagName = typeof data.tag_name === "string" ? data.tag_name.trim() : "";
+      const htmlUrl =
+        typeof data.html_url === "string"
+          ? data.html_url
+          : `https://github.com/${REPO_SLUG}/releases/tag/${tagName}`;
+      if (!tagName || !parseSemver(tagName)) return null;
+      return { tagName, version: tagName.replace(/^v/i, ""), htmlUrl };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // Check both GitHub Releases and npm in parallel so updates work even if macOS release signing is queued
+  const [gh, npm] = await Promise.all([fetchGithub(), fetchLatestNpmRelease(timeoutMs)]);
+  return pickNewestRelease([gh, npm]);
 }
 
 export async function checkForUpdateNotice(options: {
@@ -196,13 +243,32 @@ async function verifyRefExists(ref: string, timeoutMs: number = 5000): Promise<b
   }
 }
 
-export function detectBunGlobalInstall(metaPath: string = fileURLToPath(import.meta.url)): boolean {
+export type InstallMethod = "bun-global" | "npm-global" | "pnpm-global" | "other";
+
+export function detectInstallMethod(metaPath: string = fileURLToPath(import.meta.url)): InstallMethod {
   // Compiled Bun standalone binaries run from virtual /$bunfs/ path
-  if (metaPath.startsWith("/$bunfs/")) return false;
-  return (
+  if (metaPath.startsWith("/$bunfs/")) return "other";
+  if (
     metaPath.includes("install/global/node_modules/sksync-cli") ||
     metaPath.includes("install/global/node_modules/sksync")
-  );
+  ) {
+    return "bun-global";
+  }
+  if (metaPath.includes("pnpm/global") && metaPath.includes("sksync-cli")) {
+    return "pnpm-global";
+  }
+  if (
+    (metaPath.includes("/lib/node_modules/sksync-cli") ||
+      metaPath.includes("/node_modules/sksync-cli")) &&
+    !metaPath.includes("/_npx/")
+  ) {
+    return "npm-global";
+  }
+  return "other";
+}
+
+export function detectBunGlobalInstall(metaPath: string = fileURLToPath(import.meta.url)): boolean {
+  return detectInstallMethod(metaPath) === "bun-global";
 }
 
 export async function runSelfUpdate(options: {
@@ -213,6 +279,7 @@ export async function runSelfUpdate(options: {
 }): Promise<number> {
   const env = options.env ?? process.env;
   const metaPath = options.metaPath ?? fileURLToPath(import.meta.url);
+  const method = detectInstallMethod(metaPath);
 
   let targetRef: string;
   if (options.explicitRef) {
@@ -224,60 +291,84 @@ export async function runSelfUpdate(options: {
   } else {
     const latest = await fetchLatestRelease(5000);
     if (!latest) {
-      throw new Error(`Could not fetch latest release from github.com/${REPO_SLUG}. Pass --ref <tag|main> to update explicitly.`);
+      throw new Error(`Could not fetch latest release from GitHub or npm. Pass --ref <tag|main> to update explicitly.`);
     }
     if (!isNewerVersion(latest.version, options.currentVersion)) {
-      console.log(`sksync ${options.currentVersion} is already up to date (latest release: ${latest.tagName}).`);
+      console.log(`sksync ${options.currentVersion} is already up to date (latest: ${latest.tagName}).`);
       return 0;
     }
     targetRef = latest.tagName;
   }
 
-  if (!detectBunGlobalInstall(metaPath)) {
+  if (method === "other") {
     console.log(
-      `Current sksync is not a Bun global install (${metaPath}).\n` +
+      `Current sksync is not a global Bun/npm/pnpm install (${metaPath}).\n` +
         `Update manually with:\n` +
-        `  npm install -g sksync-cli@latest\n` +
-        `  pnpm add -g sksync-cli@latest\n` +
-        `  bun remove -g sksync-cli && bun add -g github:${REPO_SLUG}#${targetRef}\n` +
+        `  npm install -g ${NPM_PACKAGE}@latest\n` +
+        `  pnpm add -g ${NPM_PACKAGE}@latest\n` +
+        `  bun remove -g ${NPM_PACKAGE} && bun add -g github:${REPO_SLUG}#${targetRef}\n` +
         `or download release ${targetRef} from https://github.com/${REPO_SLUG}/releases`,
     );
     return 1;
   }
 
+  const targetVersion = targetRef.replace(/^v/i, "");
   const rollbackRef = `v${options.currentVersion}`;
-  console.log(`Updating sksync ${options.currentVersion} -> ${targetRef}...`);
+  console.log(`Updating sksync ${options.currentVersion} -> ${targetRef} (${method})...`);
 
-  try {
-    execFileSync("bun", ["remove", "-g", "sksync-cli"], { env, stdio: "ignore" });
-  } catch {
-    // Also tolerate legacy unscoped "sksync" package name during transition
-  }
-  try {
-    execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "ignore" });
-  } catch {
-    // Ignore if not installed under legacy name
-  }
-
-  try {
-    execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${targetRef}`], {
-      env,
-      stdio: "inherit",
-    });
-  } catch {
-    console.error(`Install of ${targetRef} failed. Attempting rollback to ${rollbackRef}...`);
+  if (method === "npm-global" || method === "pnpm-global") {
+    const isNpm = method === "npm-global";
+    const bin = isNpm ? "npm" : "pnpm";
+    const baseArgs = isNpm ? ["install", "-g"] : ["add", "-g"];
+    const spec = options.explicitRef && !parseSemver(targetRef)
+      ? `github:${REPO_SLUG}#${targetRef}`
+      : `${NPM_PACKAGE}@${targetVersion}`;
     try {
-      execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${rollbackRef}`], {
+      execFileSync(bin, [...baseArgs, spec], { env, stdio: "inherit" });
+    } catch {
+      console.error(`Install of ${spec} failed. Attempting rollback to ${NPM_PACKAGE}@${options.currentVersion}...`);
+      try {
+        execFileSync(bin, [...baseArgs, `${NPM_PACKAGE}@${options.currentVersion}`], {
+          env,
+          stdio: "inherit",
+        });
+      } catch {
+        console.error(`Rollback failed. Recover manually with: ${bin} ${baseArgs.join(" ")} ${NPM_PACKAGE}@latest`);
+      }
+      return 1;
+    }
+  } else {
+    try {
+      execFileSync("bun", ["remove", "-g", NPM_PACKAGE], { env, stdio: "ignore" });
+    } catch {
+      // Also tolerate legacy unscoped "sksync" package name during transition
+    }
+    try {
+      execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "ignore" });
+    } catch {
+      // Ignore if not installed under legacy name
+    }
+
+    try {
+      execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${targetRef}`], {
         env,
         stdio: "inherit",
       });
-      console.error(`Rolled back to ${rollbackRef}.`);
     } catch {
-      console.error(
-        `Rollback failed. Recover manually with: bun add -g github:${REPO_SLUG}#main`,
-      );
+      console.error(`Install of ${targetRef} failed. Attempting rollback to ${rollbackRef}...`);
+      try {
+        execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${rollbackRef}`], {
+          env,
+          stdio: "inherit",
+        });
+        console.error(`Rolled back to ${rollbackRef}.`);
+      } catch {
+        console.error(
+          `Rollback failed. Recover manually with: bun add -g github:${REPO_SLUG}#main`,
+        );
+      }
+      return 1;
     }
-    return 1;
   }
 
   // Verify the newly installed binary version rather than printing the stale in-memory VERSION

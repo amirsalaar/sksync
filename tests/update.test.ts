@@ -5,9 +5,11 @@ import { join } from "node:path";
 import {
   checkForUpdateNotice,
   detectBunGlobalInstall,
+  detectInstallMethod,
   isNewerVersion,
   isTruthyEnv,
   parseSemver,
+  pickNewestRelease,
   shouldCheckForUpdates,
   updateCachePath,
   validateRef,
@@ -95,7 +97,7 @@ describe("update helpers", () => {
     expect(cached.latestVersion).toBe("0.4.0");
   });
 
-  test("validates refs and detects Bun global vs compiled binary", () => {
+  test("validates refs, picks newest release across sources, and detects install method", () => {
     expect(validateRef("v0.3.0")).toBe("v0.3.0");
     expect(validateRef("main")).toBe("main");
     expect(() => validateRef("--evil")).toThrow();
@@ -104,5 +106,17 @@ describe("update helpers", () => {
     expect(detectBunGlobalInstall("/Users/me/.bun/install/global/node_modules/sksync-cli/src/cli.ts")).toBe(true);
     expect(detectBunGlobalInstall("/Users/me/.bun/install/global/node_modules/sksync/src/cli.ts")).toBe(true);
     expect(detectBunGlobalInstall("/Users/me/dev/sksync/src/cli.ts")).toBe(false);
+
+    expect(detectInstallMethod("/Users/me/.local/lib/node_modules/sksync-cli/dist/cli.js")).toBe("npm-global");
+    expect(detectInstallMethod("/Users/me/Library/pnpm/global/5/node_modules/sksync-cli/dist/cli.js")).toBe("pnpm-global");
+    expect(detectInstallMethod("/Users/me/.npm/_npx/123/node_modules/sksync-cli/dist/cli.js")).toBe("other");
+    expect(detectInstallMethod("/$bunfs/root/sksync")).toBe("other");
+
+    expect(
+      pickNewestRelease([
+        { tagName: "v0.6.10", version: "0.6.10", htmlUrl: "https://github.com/r/v0.6.10" },
+        { tagName: "v0.7.1", version: "0.7.1", htmlUrl: "https://www.npmjs.com/package/sksync-cli/v/0.7.1" },
+      ])?.version,
+    ).toBe("0.7.1");
   });
 });
