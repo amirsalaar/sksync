@@ -5,117 +5,121 @@
 [![Release](https://img.shields.io/github/v/release/amirsalaar/sksync)](https://github.com/amirsalaar/sksync/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-An opinionated, symlink-first CLI for syncing remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across AI coding harnesses (`codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`) without copying files or double-loading skills.
+Sync remote [Agent Skills](https://agentskills.io/) and [Agent Plugins](https://agent-plugins.org/) (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, and `antigravity` from one symlinked directory (`~/.agents/skills`), without copying files or double-loading skills.
 
-## Why sksync
+## Quickstart (about 1 minute)
 
-Teams running multiple coding agents hit the same four problems:
+The npm package is `sksync-cli`. The installed command is `sksync`. Requires Node.js >= 18 or [Bun](https://bun.sh) >= 1.1.0, plus `git`. Signed, notarized macOS binaries (`darwin-arm64`, `darwin-x64`) and `linux-x64` binaries are on [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
 
-1. **Copy drift across harnesses:** Installing skills separately in Claude Code, Codex, Pi, Hermes, and Antigravity creates duplicated folders, stale caches, and divergent versions.
-2. **Plugin vs. skill collisions:** Claude plugins deliver hooks, subagents, slash commands, LSPs, and MCPs alongside skills. Symlinking the same skill into `~/.claude/skills` double-loads it. Enabling skill-only Codex plugins duplicates `~/.agents/skills`.
-3. **No machine profiles or repo layers:** Every laptop loads every skill globally, blowing context budgets.
-4. **No cross-harness health check:** Broken hooks, orphaned symlinks, duplicate skill names, and stale caches go unnoticed.
+1. Run once or install globally:
 
-`sksync` applies the core pattern behind Uber's `aifx` strictly to skills and plugins:
+   ```bash
+   # No install
+   npx sksync-cli init
+   pnpx sksync-cli init
+   bunx sksync-cli init
 
-![sksync high-level architecture](docs/architecture.svg)
+   # Or install globally
+   npm install -g sksync-cli
+   # pnpm add -g sksync-cli
+   # bun add -g github:amirsalaar/sksync
+   ```
 
-*Each remote repository is shallow-cloned once into `~/.local/share/sksync/repos` with its commit SHA pinned in `sksync.lock.json`, then symlinked into the single canonical `~/.agents/skills` root (earlier sources win on name conflicts; existing non-symlink directories are backed up before replacing; unmanaged third-party skills are preserved). Codex, Pi, and OpenCode read `~/.agents/skills` natively, Hermes adds it via `skills.external_dirs` without touching bundled defaults, Antigravity registers it in `~/.gemini/config/skills.json`, and Claude Code skips or prunes symlinks for any skill already delivered by an enabled Claude plugin.*
+2. Add your repos or marketplaces (drop `--claude-plugins` / `--antigravity-plugins` if you only want skills):
 
-## Quickstart
+   ```bash
+   sksync add org/team-ai-toolkit --profile dev --claude-plugins --antigravity-plugins
+   sksync add you/personal-configs --profile core
+   sksync add openclaw/gogcli
+   ```
 
-Install via **npm / pnpm / Bun** (requires Node.js >= 18 or [Bun](https://bun.sh) >= 1.1.0, plus `git`), or download prebuilt standalone binaries (**Linux x64**, Apple-signed & notarized **macOS ARM64** and **macOS Intel x64**) from [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
+3. Verify every harness:
 
-The npm package is **`sksync-cli`**; the installed CLI command is **`sksync`**.
+   ```bash
+   sksync doctor
+   ```
 
-```bash
-# Run without installing (npm / pnpm / Bun)
-npx sksync-cli init
-pnpx sksync-cli init
-bunx sksync-cli init
+## Install with a coding agent
 
-# Or install globally
-npm install -g sksync-cli
-# pnpm add -g sksync-cli
-# bun add -g github:amirsalaar/sksync
+Paste this into Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, or Antigravity:
 
-# 1. Initialize ~/.config/sksync/config.json (auto-detects installed harnesses)
-sksync init
+> Install `sksync` globally (`npm install -g sksync-cli` or `bun add -g github:amirsalaar/sksync`, then check `sksync --version`). Run `sksync init`, run `sksync add amirsalaar/sksync`, and finish with `sksync doctor`.
 
-# 2. Add remote marketplaces or skill repos
-sksync add org/team-ai-toolkit --profile dev --claude-plugins --antigravity-plugins
-sksync add you/personal-configs --profile core
-sksync add openclaw/gogcli
-
-# 3. Audit all harnesses for duplicates, broken symlinks/hooks, stale caches, budget
-sksync doctor
-```
-
-## Install for Coding Agents
-
-Give this instruction to Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, or Antigravity to install `sksync` and its bundled skill (`skills/sksync/SKILL.md`):
-
-> Install `sksync` globally (`npm install -g sksync-cli` or `bun add -g github:amirsalaar/sksync`, then verify `sksync --version`). Initialize `~/.config/sksync/config.json` with `sksync init`, install the `sksync` skill via `sksync add amirsalaar/sksync`, and run `sksync doctor` to verify all harnesses.
-
-Or install just the skill with `npx skills`:
+To install only the skills without the CLI:
 
 ```bash
 npx --yes skills add amirsalaar/sksync -g
 ```
 
-See [AGENTS.md](AGENTS.md) for agent setup and contributor guidelines.
+See [AGENTS.md](AGENTS.md) for contributor setup.
 
-### Bundled Skills (`sksync`, `skill-audit`, `migrate-to-sksync`)
+## Why sksync
 
-`sksync` ships three lightweight skills under `skills/`:
-- **`sksync`** — teaches coding agents to install, configure, sync, and troubleshoot `sksync`.
-- **`skill-audit`** (optional) — 6-point audit rubric to catch generic fluff, dated patterns, broken scripts, security risks, and low-ROI skills before keeping them.
-- **`migrate-to-sksync`** (optional) — gated inventory, diff, backup, approval, and rollback workflow for migrating messy multi-harness skills/plugins into `sksync`.
+Running multiple coding agents usually breaks in four ways:
 
-Install only what you want with `--skill sksync`, `--skill skill-audit`, or `--skill migrate-to-sksync`.
+1. Copying skills into each agent's folder creates drift, stale caches, and mismatched versions.
+2. Installing a Claude plugin and symlinking its skill into `~/.claude/skills` double-loads it. Skill-only Codex plugins duplicate `~/.agents/skills`.
+3. Installing every skill globally bloats every session's context budget.
+4. Broken hooks, dead symlinks, and duplicate skill names go unnoticed.
+
+![sksync high-level architecture](docs/architecture.svg)
+
+`sksync` shallow-clones each repo once into `~/.local/share/sksync/repos`, pins its commit SHA in `sksync.lock.json`, and symlinks skills into `~/.agents/skills`. Non-symlink folders that collide are backed up before replacement, and unmanaged third-party skills stay alone. Codex, Pi, and OpenCode read `~/.agents/skills` directly. Hermes adds it to `skills.external_dirs` without touching bundled defaults. Antigravity registers it in `~/.gemini/config/skills.json`. Claude Code skips or prunes symlinks already provided by enabled Claude plugins.
+
+## Bundled skills
+
+Select individual skills with `--skill <name>`:
+
+- `sksync`: install, configure, sync, and troubleshoot `sksync`.
+- `skill-audit` (optional): 6-point check for fluff, outdated patterns, broken scripts, security issues, and prompt-budget cost.
+- `migrate-to-sksync` (optional): gated inventory, diff, backup, approval, and rollback workflow for moving an existing setup into `sksync`.
 
 ## Commands
 
-| Command | Description |
+| Command | Purpose |
 | --- | --- |
 | `sksync init [-p\|-g] [--harnesses ...]` | Create global `config.json` or project `.sksync.json` |
-| `sksync add [-p\|-g] <repo> [options]` | Add a GitHub repo (`owner/repo`), git URL, or local path and sync (supports `--claude-plugins`, `--antigravity-plugins`, `--codex-plugins` for non-skill plugins without duplicating skills) |
-| `sksync remove [-p\|-g] <alias\|repo>` | Remove a source and prune its managed symlinks |
-| `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile all sources, symlinks, and harness adapters |
-| `sksync update [-p\|-g] [alias]` | Pull latest commits for remote sources, update lockfile, and re-sync |
-| `sksync list [-p\|-g] [--json]` | Display sources, pinned SHAs, and managed symlinks |
-| `sksync doctor [-p\|-g] [--strict] [--json]` | Audit broken symlinks, duplicates, broken hooks, stale caches, source portability, and prompt budget |
-| `sksync validate [path] [--strict] [--json]` | Lint a marketplace/skills repo in CI (`SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, `PLUGIN_ROOT_DOT`, `MISSING_AGENT_PLUGINS_MANIFEST`, skill hygiene) |
-| `sksync self-update [--ref <tag\|main>]` | Preflight-check and update global `sksync` to the latest GitHub Release (with automatic rollback on failure) |
+| `sksync add [-p\|-g] <repo> [options]` | Add a repo (`owner/repo`, git URL, or local path) and sync |
+| `sksync remove [-p\|-g] <alias\|repo>` | Remove a source and prune its symlinks and lockfile entry |
+| `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile sources, symlinks, and harness adapters |
+| `sksync update [-p\|-g] [alias]` | Fetch latest commits, update lockfile, and re-sync |
+| `sksync list [-p\|-g] [--json]` | Show sources, pinned SHAs, and managed symlinks |
+| `sksync doctor [-p\|-g] [--strict] [--json]` | Audit symlinks, duplicates, hooks, caches, portability, and budget |
+| `sksync validate [path] [--strict] [--json]` | Lint a marketplace or skills repo in CI |
+| `sksync self-update [--ref <tag\|main>]` | Update a Bun-global `sksync` from GitHub Releases (rolls back on failure) |
 
-### Global vs. Project Scope (`-g` / `-p`)
+`add` flags for native plugins: `--claude-plugins`, `--antigravity-plugins`, `--codex-plugins`.
+
+`validate` checks: `SKILL_ONLY_PLUGIN`, `NON_PORTABLE_COMMANDS`, `HOOK_PATH_NOT_PORTABLE`, `PLUGIN_ROOT_DOT`, `MISSING_AGENT_PLUGINS_MANIFEST`, and skill frontmatter/length rules.
+
+## Global vs. project scope (`-g` / `-p`)
 
 ![sksync global vs project scope and immutable per-SHA worktrees](docs/project-vs-global.svg)
 
-*Global sync links directly from the shared repo store into `~/.agents/skills`, while project scope (`-p`) and `--frozen-lockfile` link into immutable detached worktrees per commit SHA so two repos pinning different versions never clobber each other or global skills. `.sksync.state.json` and sksync-managed symlinks are kept in a delimited `# sksync-managed` `.gitignore` block so hand-authored repo skills stay tracked.*
+Global sync links from the shared repo store into `~/.agents/skills`. Project scope (`-p`) and `--frozen-lockfile` link into immutable detached Git worktrees under `~/.local/share/sksync/checkouts/<repo>/<sha>/`, so two repos pinned to different commits never affect each other or global skills.
 
-- **Shared repo store (`~/.local/share/sksync/repos/`):** Each remote repo is cloned once per machine.
-- **Immutable per-SHA checkouts (`~/.local/share/sksync/checkouts/<repo>/<sha>/`):** Project scope (and `--frozen-lockfile`) symlinks into immutable Git worktrees so two projects pinning different commits never mutate each other or global skills.
-- **Project scope (`-p` / `--project`):** Writes `<repo>/.sksync.json`, `<repo>/.sksync.lock.json`, and gitignored `<repo>/.sksync.state.json`. Maintains a delimited `# sksync-managed:start/end` block in `<repo>/.gitignore` covering only managed symlinks so hand-authored skills stay tracked. Uses portable relative links (`../../.agents/skills/<skill>`) for Claude Code and Cursor; Codex, Pi, and OpenCode read `.agents/skills/` natively; Hermes is global-only and skipped cleanly.
-- **Automatic scope selection:**
-  - Inside a Git repo without `-p`/`-g`, `init`/`add`/`remove` prompt interactively (`[P/g]`) on a TTY and fail clearly in non-interactive shells/CI.
-  - `sync`/`update`/`list`/`doctor` automatically target project scope when `<repo>/.sksync.json` exists (pass `-g` to force global).
+- Project scope writes `<repo>/.sksync.json`, `<repo>/.sksync.lock.json`, and gitignored `<repo>/.sksync.state.json`.
+- A delimited `# sksync-managed:start/end` block in `<repo>/.gitignore` ignores only managed symlinks. Hand-authored repo skills stay tracked.
+- Claude Code and Cursor get relative links (`../../.agents/skills/<skill>`). Codex, Pi, OpenCode, and Antigravity read `.agents/skills/` directly. Hermes is global only and skipped in projects.
+- Inside a Git repo without `-p` or `-g`, `init`, `add`, and `remove` prompt `[P/g]` on a TTY and fail in non-interactive shells.
+- `sync`, `update`, `list`, and `doctor` pick project scope automatically when `<repo>/.sksync.json` exists. Pass `-g` to force global.
 
 ## Configuration
 
-Global config lives at `~/.config/sksync/config.json`. Repositories use an isolated `<repo>/.sksync.json` (plus `<repo>/.sksync.lock.json`) for project-scoped skills and plugins pinned to immutable per-SHA worktrees — it does not merge additively onto global `config.json`.
+Global config lives at `~/.config/sksync/config.json`. Project `.sksync.json` files are isolated per repository (with their own `.sksync.lock.json`) and do not merge onto global `config.json`.
 
 ```json
 {
   "version": 1,
-  "harnesses": ["codex", "claude-code", "pi", "hermes"],
+  "harnesses": ["codex", "claude-code", "pi", "hermes", "antigravity"],
   "tags": ["work"],
   "sources": [
     {
       "alias": "personal",
       "repo": "you/personal-configs",
       "profiles": ["core"],
-      "claudePlugins": ["core-skills", "specialist-agents"]
+      "claudePlugins": ["core-skills", "specialist-agents"],
+      "nativePlugins": { "antigravity": true }
     },
     {
       "alias": "team",
@@ -134,29 +138,31 @@ Global config lives at `~/.config/sksync/config.json`. Repositories use an isola
 }
 ```
 
-- **`tags` / `whenTags` (machine gating):** arbitrary user-defined tags that turn entire sources on or off per machine (sources without `whenTags` are always active).
-- **`profiles` (marketplace bundles):** optional named bundles declared by a repository in `catalog/marketplace.json` or `catalog/profiles.json`. Omit `profiles` to install all skills discovered in a repo.
+- `tags` and `whenTags` turn entire sources on or off per machine. Sources without `whenTags` stay active everywhere.
+- `profiles` expand optional named bundles declared in a repo's `catalog/marketplace.json` or `catalog/profiles.json`. Omit `profiles` to install every discovered skill.
+- `sksync` evaluates sources in order. When two sources ship the same skill name, the earlier source wins and `sksync` prints the conflict.
 
-### Conflict precedence
-
-Sources are evaluated in order. If two sources ship a skill with the same name (for example `prd`), the earlier source wins deterministically and `sksync` prints the conflict notice.
-
-## Cross-Harness Native Plugins & Deduplication
+## Native plugins without duplicate skills
 
 ![sksync cross-harness native plugin routing and deduplication](docs/native-plugin-dedup.svg)
 
-*When opting into native plugins (`--claude-plugins`, `--antigravity-plugins`, `--codex-plugins`, or `nativePlugins`), `sksync` inspects each plugin's actual per-harness payload. Skill-only wrappers are never registered natively for Antigravity or Codex (`~/.agents/skills` serves them once). Claude Code skips/prunes duplicate symlinks in `~/.claude/skills`, Antigravity registers `plugins.json` and automatically adds plugin skill names to `exclude` in `skills.json`, and Codex reports shadowed skill names without editing `~/.codex/config.toml`.*
+With `--claude-plugins`, `--antigravity-plugins`, `--codex-plugins`, or `nativePlugins`, `sksync` checks each plugin's non-skill payload per harness:
 
-## Dual-Purpose Marketplace Compatibility
+- Skill-only wrappers stay in `~/.agents/skills` and are skipped as native plugins for Antigravity and Codex.
+- Claude Code skips or prunes matching symlinks in `~/.claude/skills`. If `claude plugin install` fails, `sksync` falls back to symlinking those skills. Already-installed plugins are skipped in memory.
+- Antigravity registers non-skill plugins in `plugins.json` and adds their skill names to `exclude` in `skills.json`.
+- Codex installs opted-in non-skill plugins and prints shadowed skill names without editing `~/.codex/config.toml`.
 
-Any repository works with zero custom lock-in. `sksync` natively discovers:
+## Supported repository formats
 
-- **Agent Plugins (v1.0 / v1.1):** `catalog/marketplace.json` + `plugins/<name>/plugin.json` + `skills/<name>/SKILL.md` (`https://agent-plugins.org/`)
-- **Agent Skills repos:** `skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`, top-level `<name>/SKILL.md`, or single-skill root `SKILL.md` (`https://agentskills.io/`)
-- **Claude Code marketplaces:** `.claude-plugin/marketplace.json`
-- **Codex marketplaces:** `.agents/plugins/marketplace.json`
+`sksync` discovers these layouts with no custom lock-in:
 
-Marketplaces can optionally declare named profiles inside `catalog/marketplace.json` (or `catalog/profiles.json`):
+- [Agent Plugins](https://agent-plugins.org/) (v1.0/v1.1): `catalog/marketplace.json` + `plugins/<name>/plugin.json` + `skills/<name>/SKILL.md`
+- [Agent Skills](https://agentskills.io/) repos: `skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`, top-level `<name>/SKILL.md`, or a root `SKILL.md`
+- Claude Code marketplaces: `.claude-plugin/marketplace.json`
+- Codex marketplaces: `.agents/plugins/marketplace.json`
+
+Optional profile format inside `catalog/marketplace.json` or `catalog/profiles.json`:
 
 ```json
 {
@@ -164,7 +170,8 @@ Marketplaces can optionally declare named profiles inside `catalog/marketplace.j
     "dev": {
       "description": "Engineering workflows and agents",
       "plugins": ["acme-dev-plugin", "llm-wiki"],
-      "claudePlugins": ["acme-dev-plugin", "llm-wiki"]
+      "claudePlugins": ["acme-dev-plugin", "llm-wiki"],
+      "antigravityPlugins": ["acme-dev-plugin"]
     }
   }
 }
@@ -176,6 +183,8 @@ Marketplaces can optionally declare named profiles inside `catalog/marketplace.j
 bun test
 bun run typecheck
 bun run build
+bun run build:npm
+node dist/cli.js validate . --strict
 ```
 
 ## License
