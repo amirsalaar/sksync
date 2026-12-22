@@ -136,7 +136,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     if (valueFlags.has(arg)) {
       const next = argv[i + 1];
       if (!next || next.startsWith("-")) {
-        throw new Error(`Missing value for ${arg}`);
+        throw new Error(`Missing value for ${arg}. Run "sksync --help" for usage.`);
       }
       const list = values.get(arg) ?? [];
       list.push(next);
@@ -785,7 +785,13 @@ function isMainModule(): boolean {
 
 if (isMainModule()) {
   const argv = process.argv.slice(2);
-  const parsed = parseArgs(argv);
+  let parsed: ParsedArgs;
+  try {
+    parsed = parseArgs(argv);
+  } catch (error) {
+    console.error(`sksync error: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
   const checkPromise = shouldCheckForUpdates({
     command: parsed.command,
     flags: parsed.flags,

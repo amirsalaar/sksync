@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,5 +79,16 @@ describe("sksync validate / portability rules", () => {
 
     expect(validateMarketplaceRepo(repo)).toEqual([]);
     expect(await main(["validate", repo, "--strict"], process.env, repo)).toBe(0);
+  });
+
+  test("formats missing flag values cleanly without a raw stack trace", () => {
+    const cliPath = join(import.meta.dir, "../src/cli.ts");
+    const res = spawnSync(process.execPath, [cliPath, "--harnesses"], {
+      encoding: "utf8",
+      env: { ...process.env, CI: "true" },
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('sksync error: Missing value for --harnesses.');
+    expect(res.stderr).not.toContain("at parseArgs");
   });
 });
