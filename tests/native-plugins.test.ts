@@ -88,6 +88,54 @@ describe("cross-harness native plugin discovery & deduplication", () => {
     expect(resolved.codexPlugins.map((p) => p.pluginName)).toEqual(["claude-cmds", "rich-codex"]);
   });
 
+  test("tracks separate Claude and Codex marketplace names when manifests differ", () => {
+    const repo = makeTmp("sksync-dual-mp-");
+    mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
+    mkdirSync(join(repo, ".agents/plugins"), { recursive: true });
+    mkdirSync(join(repo, "plugins/shared/skills/helper"), { recursive: true });
+    mkdirSync(join(repo, "plugins/shared/hooks"), { recursive: true });
+
+    writeFileSync(
+      join(repo, ".claude-plugin/marketplace.json"),
+      JSON.stringify({
+        name: "acme-claude-marketplace",
+        plugins: [{ name: "shared", source: "./plugins/shared" }],
+      }),
+    );
+    writeFileSync(
+      join(repo, ".agents/plugins/marketplace.json"),
+      JSON.stringify({
+        name: "acme-codex-marketplace",
+        plugins: [{ name: "shared", source: { source: "local", path: "./plugins/shared" } }],
+      }),
+    );
+    writeFileSync(join(repo, "plugins/shared/plugin.json"), JSON.stringify({ name: "shared" }));
+    writeFileSync(join(repo, "plugins/shared/hooks/hooks.json"), "{}");
+    writeFileSync(
+      join(repo, "plugins/shared/skills/helper/SKILL.md"),
+      "---\nname: helper\ndescription: Helper.\n---\n",
+    );
+
+    const discovered = discoverRepo(repo);
+    expect(discovered.claudeMarketplaceName).toBe("acme-claude-marketplace");
+    expect(discovered.codexMarketplaceName).toBe("acme-codex-marketplace");
+
+    const config: SksyncConfig = {
+      version: 1,
+      harnesses: ["claude-code", "codex"],
+      sources: [
+        { alias: "acme", repo, nativePlugins: { claude: true, codex: true } },
+      ],
+    };
+    const resolved = resolveSources(config, [{ spec: config.sources[0]!, alias: "acme", discovered }]);
+    expect(resolved.claudePlugins.map((p) => `${p.pluginName}@${p.marketplaceName}`)).toEqual([
+      "shared@acme-claude-marketplace",
+    ]);
+    expect(resolved.codexPlugins.map((p) => `${p.pluginName}@${p.marketplaceName}`)).toEqual([
+      "shared@acme-codex-marketplace",
+    ]);
+  });
+
   test("registers Antigravity plugins.json, auto-excludes plugin skills in skills.json, prunes removed plugins, and clears doctor warning", () => {
     const fakeHome = makeTmp("sksync-agy-np-");
     const pluginDir = join(fakeHome, "store/rich-agy");

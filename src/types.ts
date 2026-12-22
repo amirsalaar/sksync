@@ -103,6 +103,8 @@ export type DiscoveredPlugin = {
 
 export type DiscoveredRepo = {
   marketplaceName: string | null;
+  claudeMarketplaceName?: string | null;
+  codexMarketplaceName?: string | null;
   rootPath: string;
   plugins: DiscoveredPlugin[];
   standaloneSkills: DiscoveredSkill[];

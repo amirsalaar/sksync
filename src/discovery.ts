@@ -229,10 +229,20 @@ export function discoverRepo(repoRoot: string): DiscoveredRepo {
   const codexMkt = readJsonSafe(join(root, ".agents", "plugins", "marketplace.json"));
   const profilesFile = readJsonSafe(join(root, "catalog", "profiles.json"));
 
+  const claudeMarketplaceName =
+    (typeof claudeMkt?.name === "string" && claudeMkt.name) ||
+    (typeof catalog?.name === "string" && catalog.name) ||
+    null;
+
+  const codexMarketplaceName =
+    (typeof codexMkt?.name === "string" && codexMkt.name) ||
+    (typeof catalog?.name === "string" && catalog.name) ||
+    null;
+
   const marketplaceName =
     (typeof catalog?.name === "string" && catalog.name) ||
-    (typeof claudeMkt?.name === "string" && claudeMkt.name) ||
-    (typeof codexMkt?.name === "string" && codexMkt.name) ||
+    claudeMarketplaceName ||
+    codexMarketplaceName ||
     null;
 
   const profiles: Record<string, MarketplaceProfile> = {
@@ -350,6 +360,8 @@ export function discoverRepo(repoRoot: string): DiscoveredRepo {
 
   return {
     marketplaceName,
+    claudeMarketplaceName,
+    codexMarketplaceName,
     rootPath: root,
     plugins,
     standaloneSkills,

@@ -155,8 +155,9 @@ export function resolveSources(
     }
 
     // Resolve Claude native plugins (backwards-compatible with claudePlugins and nativePlugins.claude)
+    const claudeMpName = discovered.claudeMarketplaceName ?? discovered.marketplaceName;
     const claudeOptIn = spec.nativePlugins?.claude ?? spec.claudePlugins;
-    if (discovered.marketplaceName) {
+    if (claudeMpName) {
       if (claudeOptIn === true) {
         for (const plugin of discovered.plugins) {
           if (selectedPlugins.has(plugin.name) && plugin.hasClaudeNative) {
@@ -174,7 +175,7 @@ export function resolveSources(
           continue;
         }
         claudePlugins.push({
-          marketplaceName: discovered.marketplaceName,
+          marketplaceName: claudeMpName,
           marketplaceSource: spec.repo,
           pluginName: plugin.name,
           skillNames: plugin.skills.map((s) => s.name),
@@ -214,8 +215,9 @@ export function resolveSources(
     }
 
     // Resolve Codex native plugins (only non-skill plugins when set to true)
+    const codexMpName = discovered.codexMarketplaceName ?? discovered.marketplaceName;
     const codexOptIn = spec.nativePlugins?.codex;
-    if (discovered.marketplaceName) {
+    if (codexMpName) {
       if (codexOptIn === true) {
         for (const plugin of discovered.plugins) {
           if (selectedPlugins.has(plugin.name) && plugin.hasCodexNonSkill) {
@@ -238,7 +240,7 @@ export function resolveSources(
           continue;
         }
         codexPlugins.push({
-          marketplaceName: discovered.marketplaceName,
+          marketplaceName: codexMpName,
           marketplaceSource: spec.repo,
           pluginName: plugin.name,
           skillNames: plugin.skills.map((s) => s.name),
