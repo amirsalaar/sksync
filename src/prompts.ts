@@ -124,6 +124,62 @@ export function buildSelectableItems(discovered: DiscoveredRepo): SelectableItem
   return items;
 }
 
+export function shouldPromptHarnesses(options: {
+  explicitHarnesses: readonly string[];
+  flags: ReadonlySet<string>;
+  jsonOut: boolean;
+  dryRun: boolean;
+  isStdinTTY?: boolean;
+  isStdoutTTY?: boolean;
+}): boolean {
+  if (options.dryRun) return false;
+  if (options.explicitHarnesses.length > 0) return false;
+  return isInteractiveSession(options);
+}
+
+const HARNESS_HINTS: Record<HarnessName, string> = {
+  codex: "reads ~/.agents/skills natively",
+  "claude-code": "symlinks + native Claude plugins",
+  pi: "reads ~/.agents/skills natively",
+  hermes: "uses skills.external_dirs (global only)",
+  cursor: "symlinks ~/.cursor/skills",
+  opencode: "reads ~/.agents/skills natively",
+  antigravity: "skills.json + native plugins.json",
+};
+
+/**
+ * Interactive multi-select to confirm which harnesses the user actually uses.
+ * Pre-selects auto-detected harnesses. Returns null if cancelled.
+ */
+export async function promptHarnesses(options: {
+  detected: readonly HarnessName[];
+  allHarnesses: readonly HarnessName[];
+  scope: "global" | "project";
+}): Promise<HarnessName[] | null> {
+  const { detected, allHarnesses, scope } = options;
+  const detectedSet = new Set(detected);
+
+  printBanner();
+  p.intro(pc.bold(`Configure ${scope} harnesses`));
+
+  const picked = await p.multiselect<HarnessName>({
+    message: "Which coding harnesses do you use? (space to toggle, enter to confirm)",
+    options: allHarnesses.map((h) => ({
+      value: h,
+      label: detectedSet.has(h) ? `${h} ${pc.dim("(detected)")}` : h,
+      hint: HARNESS_HINTS[h],
+    })),
+    initialValues: detected.length > 0 ? [...detected] : ["codex", "claude-code"],
+    required: true,
+  });
+
+  if (p.isCancel(picked)) {
+    p.cancel("Cancelled.");
+    return null;
+  }
+  return picked;
+}
+
 /**
  * Interactive picker for `sksync add`. Returns updated SourceSpec, or null if user cancelled.
  */
@@ -131,8 +187,9 @@ export async function promptAddSelection(options: {
   discovered: DiscoveredRepo;
   harnesses: readonly HarnessName[];
   spec: SourceSpec;
+  showBanner?: boolean;
 }): Promise<SourceSpec | null> {
-  const { discovered, harnesses } = options;
+  const { discovered, harnesses, showBanner = true } = options;
   const nextSpec: SourceSpec = { ...options.spec };
 
   const profileNames = Object.keys(discovered.profiles);
@@ -145,7 +202,7 @@ export async function promptAddSelection(options: {
     return nextSpec;
   }
 
-  printBanner();
+  if (showBanner) printBanner();
   p.intro(
     pc.bold(`Add ${nextSpec.repo}`) +
       pc.dim(

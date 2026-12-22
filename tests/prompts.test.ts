@@ -3,6 +3,7 @@ import {
   buildSelectableItems,
   detectNativePluginPrompts,
   shouldPromptAdd,
+  shouldPromptHarnesses,
 } from "../src/prompts";
 import type { DiscoveredRepo, SourceSpec } from "../src/types";
 
@@ -132,5 +133,48 @@ describe("interactive add prompt helpers", () => {
     expect(items.map((i) => i.value)).toEqual(["plugin:dev-pack", "skill:notes"]);
     expect(items[0]?.hint).toContain("1 skill");
     expect(items[0]?.hint).toContain("native: claude/antigravity");
+  });
+
+  test("shouldPromptHarnesses only activates on TTY without explicit --harnesses, --dry-run, or --json", () => {
+    expect(
+      shouldPromptHarnesses({
+        explicitHarnesses: [],
+        flags: new Set(),
+        jsonOut: false,
+        dryRun: false,
+        isStdinTTY: true,
+        isStdoutTTY: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPromptHarnesses({
+        explicitHarnesses: ["codex"],
+        flags: new Set(),
+        jsonOut: false,
+        dryRun: false,
+        isStdinTTY: true,
+        isStdoutTTY: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPromptHarnesses({
+        explicitHarnesses: [],
+        flags: new Set(),
+        jsonOut: true,
+        dryRun: false,
+        isStdinTTY: true,
+        isStdoutTTY: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPromptHarnesses({
+        explicitHarnesses: [],
+        flags: new Set(),
+        jsonOut: false,
+        dryRun: true,
+        isStdinTTY: true,
+        isStdoutTTY: true,
+      }),
+    ).toBe(false);
   });
 });

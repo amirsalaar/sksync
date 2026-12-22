@@ -14,7 +14,12 @@ import {
   saveState,
 } from "./config";
 import { discoverRepo } from "./discovery";
-import { printBanner, promptAddSelection, shouldPromptAdd } from "./prompts";
+import {
+  promptAddSelection,
+  promptHarnesses,
+  shouldPromptAdd,
+  shouldPromptHarnesses,
+} from "./prompts";
 import { runDoctor, validateMarketplaceRepo } from "./doctor";
 import { materializeSource } from "./git";
 import {
@@ -501,15 +506,35 @@ export async function main(
       return 0;
     }
     const requestedHarnesses = csvValues(parsed.values, "--harnesses");
-    const harnesses: HarnessName[] =
-      requestedHarnesses.length > 0
-        ? requestedHarnesses.map((h) => {
-            if (!(ALL_HARNESSES as readonly string[]).includes(h)) {
-              throw new Error(`Unknown harness "${h}". Supported: ${ALL_HARNESSES.join(", ")}`);
-            }
-            return h as HarnessName;
-          })
-        : detectInstalledHarnesses(paths, env);
+    let harnesses: HarnessName[];
+    if (requestedHarnesses.length > 0) {
+      harnesses = requestedHarnesses.map((h) => {
+        if (!(ALL_HARNESSES as readonly string[]).includes(h)) {
+          throw new Error(`Unknown harness "${h}". Supported: ${ALL_HARNESSES.join(", ")}`);
+        }
+        return h as HarnessName;
+      });
+    } else {
+      const detected = detectInstalledHarnesses(paths, env);
+      if (
+        shouldPromptHarnesses({
+          explicitHarnesses: requestedHarnesses,
+          flags: parsed.flags,
+          jsonOut,
+          dryRun,
+        })
+      ) {
+        const picked = await promptHarnesses({
+          detected,
+          allHarnesses: ALL_HARNESSES,
+          scope,
+        });
+        if (!picked) return 0;
+        harnesses = picked;
+      } else {
+        harnesses = detected;
+      }
+    }
 
     const config: SksyncConfig = {
       version: 1,
@@ -520,9 +545,6 @@ export async function main(
       ...(isProject ? {} : { projectExternalSkills: true }),
     };
     if (!dryRun) saveConfig(activeConfigPath, config);
-    if (!jsonOut && Boolean(process.stdout.isTTY) && !dryRun) {
-      printBanner();
-    }
     if (jsonOut) {
       console.log(JSON.stringify({ scope, configPath: activeConfigPath, config }, null, 2));
     } else {
@@ -537,11 +559,33 @@ export async function main(
     if (!repo) {
       throw new Error("Usage: sksync add [-p|-g] <owner/repo|git-url|local-path> [options]");
     }
-    const config: SksyncConfig = existsSync(activeConfigPath)
-      ? loadConfig(activeConfigPath, isProject ? detectInstalledHarnesses(paths, env) : undefined)
+    const configExisted = existsSync(activeConfigPath);
+    let promptedHarnessesBanner = false;
+    let initialHarnesses = detectInstalledHarnesses(paths, env);
+    if (
+      !configExisted &&
+      shouldPromptHarnesses({
+        explicitHarnesses: [],
+        flags: parsed.flags,
+        jsonOut,
+        dryRun,
+      })
+    ) {
+      const picked = await promptHarnesses({
+        detected: initialHarnesses,
+        allHarnesses: ALL_HARNESSES,
+        scope,
+      });
+      if (!picked) return 0;
+      initialHarnesses = picked;
+      promptedHarnessesBanner = true;
+    }
+
+    const config: SksyncConfig = configExisted
+      ? loadConfig(activeConfigPath, isProject ? initialHarnesses : undefined)
       : {
           version: 1,
-          harnesses: detectInstalledHarnesses(paths, env),
+          harnesses: initialHarnesses,
           tags: [],
           sources: [],
           exclude: [],
@@ -612,6 +656,7 @@ export async function main(
           discovered,
           harnesses: config.harnesses,
           spec,
+          showBanner: !promptedHarnessesBanner,
         });
         if (!chosen) return 0;
         finalSpec = chosen;
