@@ -101,6 +101,7 @@ describe("update helpers", () => {
     expect(() => validateRef("--evil")).toThrow();
     expect(() => validateRef("v1.0; rm -rf /")).toThrow();
     expect(detectBunGlobalInstall("/$bunfs/root/sksync")).toBe(false);
+    expect(detectBunGlobalInstall("/Users/me/.bun/install/global/node_modules/sksync-cli/src/cli.ts")).toBe(true);
     expect(detectBunGlobalInstall("/Users/me/.bun/install/global/node_modules/sksync/src/cli.ts")).toBe(true);
     expect(detectBunGlobalInstall("/Users/me/dev/sksync/src/cli.ts")).toBe(false);
   });

@@ -199,7 +199,10 @@ async function verifyRefExists(ref: string, timeoutMs: number = 5000): Promise<b
 export function detectBunGlobalInstall(metaPath: string = fileURLToPath(import.meta.url)): boolean {
   // Compiled Bun standalone binaries run from virtual /$bunfs/ path
   if (metaPath.startsWith("/$bunfs/")) return false;
-  return metaPath.includes("install/global/node_modules/sksync");
+  return (
+    metaPath.includes("install/global/node_modules/sksync-cli") ||
+    metaPath.includes("install/global/node_modules/sksync")
+  );
 }
 
 export async function runSelfUpdate(options: {
@@ -234,9 +237,9 @@ export async function runSelfUpdate(options: {
     console.log(
       `Current sksync is not a Bun global install (${metaPath}).\n` +
         `Update manually with:\n` +
-        `  npm install -g sksync@latest\n` +
-        `  pnpm add -g sksync@latest\n` +
-        `  bun remove -g sksync && bun add -g github:${REPO_SLUG}#${targetRef}\n` +
+        `  npm install -g sksync-cli@latest\n` +
+        `  pnpm add -g sksync-cli@latest\n` +
+        `  bun remove -g sksync-cli && bun add -g github:${REPO_SLUG}#${targetRef}\n` +
         `or download release ${targetRef} from https://github.com/${REPO_SLUG}/releases`,
     );
     return 1;
@@ -246,9 +249,14 @@ export async function runSelfUpdate(options: {
   console.log(`Updating sksync ${options.currentVersion} -> ${targetRef}...`);
 
   try {
-    execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "inherit" });
+    execFileSync("bun", ["remove", "-g", "sksync-cli"], { env, stdio: "ignore" });
   } catch {
-    throw new Error("Failed to remove existing sksync package; aborting before install.");
+    // Also tolerate legacy unscoped "sksync" package name during transition
+  }
+  try {
+    execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "ignore" });
+  } catch {
+    // Ignore if not installed under legacy name
   }
 
   try {
