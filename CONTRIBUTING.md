@@ -16,7 +16,7 @@ bun src/cli.ts validate . --strict
 
 ## Guidelines
 
-- Keep **zero runtime dependencies** (Bun + Node built-ins only).
+- Keep runtime dependencies minimal (only `@clack/prompts` and `picocolors` for interactive TTY pickers).
 - Keep strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`, no `any`).
 - Never hardcode org names, personal paths, or default tag/profile names in `src/`.
 - Pass `env` explicitly into every `execFileSync` call and include a `timeout` for external CLIs.

@@ -79,7 +79,7 @@ Select individual skills with `--skill <name>`:
 | Command | Purpose |
 | --- | --- |
 | `sksync init [-p\|-g] [--harnesses ...]` | Create global `config.json` or project `.sksync.json` |
-| `sksync add [-p\|-g] <repo> [options]` | Add a repo (`owner/repo`, git URL, or local path) and sync |
+| `sksync add [-p\|-g] <repo> [options]` | Add a repo and sync (interactive picker on TTY; pass `--all` or filters to skip) |
 | `sksync remove [-p\|-g] <alias\|repo>` | Remove a source and prune its symlinks and lockfile entry |
 | `sksync sync [-p\|-g] [--dry-run] [--tag t1,t2] [--frozen-lockfile]` | Reconcile sources, symlinks, and harness adapters |
 | `sksync update [-p\|-g] [alias]` | Fetch latest commits, update lockfile, and re-sync |

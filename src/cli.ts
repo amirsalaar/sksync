@@ -4,6 +4,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as readline from "node:readline/promises";
+import * as clack from "@clack/prompts";
 import {
   loadConfig,
   loadLockfile,
@@ -13,6 +14,7 @@ import {
   saveState,
 } from "./config";
 import { discoverRepo } from "./discovery";
+import { printBanner, promptAddSelection, shouldPromptAdd } from "./prompts";
 import { runDoctor, validateMarketplaceRepo } from "./doctor";
 import { materializeSource } from "./git";
 import {
@@ -78,6 +80,7 @@ Options:
   --plugin <name>            Include plugin name (repeatable) for "add"
   --skill <name>             Include skill name/glob (repeatable) for "add"
   --exclude <name>           Exclude skill name/glob (repeatable) for "add"
+  --all                      Skip interactive picker on "add" and symlink all discovered skills
   --claude-plugins           Also install Claude-native plugins (hooks/agents/commands/MCP) for "add"
   --antigravity-plugins      Register non-skill Antigravity plugins in plugins.json (auto-excluded from skills.json)
   --codex-plugins            Install opted-in non-skill Codex plugins (skips skill-only packs)
@@ -517,6 +520,9 @@ export async function main(
       ...(isProject ? {} : { projectExternalSkills: true }),
     };
     if (!dryRun) saveConfig(activeConfigPath, config);
+    if (!jsonOut && Boolean(process.stdout.isTTY) && !dryRun) {
+      printBanner();
+    }
     if (jsonOut) {
       console.log(JSON.stringify({ scope, configPath: activeConfigPath, config }, null, 2));
     } else {
@@ -568,13 +574,57 @@ export async function main(
       };
     }
 
+    let finalSpec: SourceSpec = spec;
+    if (
+      shouldPromptAdd({
+        spec,
+        flags: parsed.flags,
+        jsonOut,
+        dryRun,
+      })
+    ) {
+      const spinner = clack.spinner();
+      spinner.start(`Inspecting ${repo}...`);
+      const existingLock = loadLockfile(activeLockPath).sources[alias];
+      let materializedPath: string | null = null;
+      try {
+        const mat = materializeSource(spec, {
+          reposDir: paths.reposDir,
+          checkoutsDir: paths.checkoutsDir,
+          homeDir: paths.home,
+          update: false,
+          offline: parsed.flags.has("--offline"),
+          frozenLockfile: parsed.flags.has("--frozen-lockfile"),
+          pinCheckout: isProject || parsed.flags.has("--frozen-lockfile"),
+          dryRun: false,
+          existingLock,
+        });
+        materializedPath = mat.localPath;
+        spinner.stop(`Inspected ${repo}`);
+      } catch (err) {
+        spinner.stop(`Failed to inspect ${repo}`);
+        throw err;
+      }
+
+      if (materializedPath && existsSync(materializedPath)) {
+        const discovered = discoverRepo(materializedPath);
+        const chosen = await promptAddSelection({
+          discovered,
+          harnesses: config.harnesses,
+          spec,
+        });
+        if (!chosen) return 0;
+        finalSpec = chosen;
+      }
+    }
+
     const existingIdx = config.sources.findIndex(
       (s) => sourceAliasFor(s) === alias || s.repo === repo,
     );
     if (existingIdx >= 0) {
-      config.sources[existingIdx] = spec;
+      config.sources[existingIdx] = finalSpec;
     } else {
-      config.sources.push(spec);
+      config.sources.push(finalSpec);
     }
 
     if (!dryRun) saveConfig(activeConfigPath, config);

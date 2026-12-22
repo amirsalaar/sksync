@@ -51,7 +51,7 @@ docs/            # Exported static Archify SVG diagrams for README
 
 ## Coding Rules
 
-- Keep runtime dependencies at zero (Bun + Node built-ins only).
+- Keep runtime dependencies minimal (only `@clack/prompts` and `picocolors` for interactive TTY pickers).
 - Strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`, zero `any`).
 - Never hardcode org names, personal paths, or default tag/profile names in `src/`.
 - Pass `env` explicitly into every `execFileSync` subprocess call so isolated-HOME tests never touch real user configs.
