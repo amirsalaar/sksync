@@ -46,11 +46,11 @@ bun add -g github:amirsalaar/sksync
 sksync --version
 ```
 
-Update Bun-global installs with `sksync self-update` (supports `--ref <tag|main>`, preflight-checks GitHub, and rolls back automatically on install failure), or `npm install -g sksync-cli@latest` / `pnpm add -g sksync-cli@latest`.
+Update global Bun, npm, or pnpm installs with `sksync self-update` (checks GitHub Releases and npm, passes `--prefer-online` for npm, and rolls back automatically on failure; supports `--ref <tag|main>`).
 
 ## 2. Bootstrap a New Machine
 
-1. Initialize `~/.config/sksync/config.json` (auto-detects installed harnesses, or pass `--harnesses` explicitly):
+1. Initialize `~/.config/sksync/config.json` (prompts for harnesses on TTY, or pass `--harnesses` explicitly):
 
    ```bash
    sksync init --harnesses codex,claude-code,pi,hermes,antigravity

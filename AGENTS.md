@@ -1,6 +1,6 @@
 # sksync — Agent Instructions
 
-`sksync` is a zero-dependency TypeScript + Bun CLI that syncs remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, and `antigravity` via one canonical `~/.agents/skills` symlink root (and isolated `.agents/skills` per project with `-p`).
+`sksync` is a lightweight TypeScript CLI (Node.js >= 18 or Bun >= 1.1.0; UI-only runtime deps: `@clack/prompts` and `picocolors`) that syncs remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, and `antigravity` via one canonical `~/.agents/skills` symlink root (and isolated `.agents/skills` per project with `-p`).
 
 ## Installing `sksync` (for Coding Agents)
 
@@ -23,7 +23,7 @@ sksync init
 sksync add amirsalaar/sksync
 ```
 
-If `~/.bun/bin` is missing from `PATH`, add `export PATH="$HOME/.bun/bin:$PATH"` to the shell profile. Update Bun-global installs with `sksync self-update` (or `npm install -g sksync-cli@latest` / `pnpm add -g sksync-cli@latest`).
+If `~/.bun/bin` is missing from `PATH`, add `export PATH="$HOME/.bun/bin:$PATH"` to the shell profile. Update global Bun, npm, or pnpm installs with `sksync self-update`.
 
 ## Repository Layout
 
@@ -37,9 +37,10 @@ src/
   harnesses.ts   # Adapters (codex, claude-code, pi, hermes, cursor, opencode, antigravity) with plugin dedup
   linker.ts      # Idempotent symlink reconciliation, backups, and managed .gitignore blocks
   paths.ts       # XDG, global, and project directory path resolution
+  prompts.ts     # Interactive @clack/prompts harness/skill/plugin pickers and ASCII banner (TTY only)
   resolver.ts    # Machine tags (whenTags), marketplace profiles, nativePlugins gating, conflict precedence
   types.ts       # Strict domain types (zero `any`)
-  update.ts      # Cached, fail-silent GitHub Release check and safe self-update with rollback
+  update.ts      # Cached, fail-silent GitHub/npm update check and safe self-update (Bun, npm, pnpm) with rollback
 skills/
   sksync/             # Bundled Agent Skill for installing and operating sksync
   skill-audit/        # Optional Agent Skill for auditing skill quality, currency, safety, and prompt-budget ROI
