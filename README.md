@@ -9,7 +9,7 @@ Sync remote [Agent Skills](https://agentskills.io/) and [Agent Plugins](https://
 
 ## Quickstart (about 1 minute)
 
-The npm package is `sksync-cli`. The installed command is `sksync`. Requires Node.js >= 18 or [Bun](https://bun.sh) >= 1.1.0, plus `git`. Signed, notarized macOS binaries (`darwin-arm64`, `darwin-x64`) and `linux-x64` binaries are on [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
+The npm package is `sksync-cli`. The installed command is `sksync`. Requires Node.js >= 18 or [Bun](https://bun.sh) >= 1.1.0, plus `git`. Unsigned standalone binaries (`linux-x64`, `darwin-arm64`, `darwin-x64`) are also on [GitHub Releases](https://github.com/amirsalaar/sksync/releases).
 
 1. Run once or install globally:
 
