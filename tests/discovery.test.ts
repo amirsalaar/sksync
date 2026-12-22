@@ -116,5 +116,11 @@ describe("discoverRepo", () => {
     expect(auditSkill).toBeDefined();
     expect(auditSkill?.description.length).toBeLessThanOrEqual(260);
     expect(auditSkill?.lineCount).toBeLessThanOrEqual(150);
+
+    const migrateSkill = discovered.standaloneSkills.find((s) => s.name === "migrate-to-sksync");
+    expect(migrateSkill).toBeDefined();
+    expect(migrateSkill?.description.startsWith("Use when")).toBe(true);
+    expect(migrateSkill?.description.length).toBeLessThanOrEqual(260);
+    expect(migrateSkill?.lineCount).toBeLessThanOrEqual(180);
   });
 });

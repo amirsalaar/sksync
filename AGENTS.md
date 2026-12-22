@@ -41,8 +41,9 @@ src/
   types.ts       # Strict domain types (zero `any`)
   update.ts      # Cached, fail-silent GitHub Release check and safe self-update with rollback
 skills/
-  sksync/        # Bundled Agent Skill for installing and operating sksync
-  skill-audit/   # Optional Agent Skill for auditing skill quality, currency, safety, and prompt-budget ROI
+  sksync/             # Bundled Agent Skill for installing and operating sksync
+  skill-audit/        # Optional Agent Skill for auditing skill quality, currency, safety, and prompt-budget ROI
+  migrate-to-sksync/  # Optional Agent Skill for safely migrating existing multi-harness setups into sksync
 schemas/         # JSON Schema for config.json and .sksync.json
 tests/           # Unit + isolated-HOME end-to-end tests
 docs/            # Exported static Archify SVG diagrams for README
