@@ -136,4 +136,59 @@ describe("plugin sync short-circuiting", () => {
     expect(res2.find((r) => r.harness === "claude-code")?.notes.join("\n")).toContain("offline:");
     expect(res2.find((r) => r.harness === "codex")?.notes.join("\n")).toContain("offline:");
   });
+
+  test("falls back to symlinking skills in ~/.claude/skills when claude plugin install fails", () => {
+    const sandbox = makeTmp("sksync-claude-fail-");
+    const fakeHome = join(sandbox, "home");
+    const mockBin = join(sandbox, "bin");
+    mkdirSync(mockBin, { recursive: true });
+
+    // Mock claude CLI: `plugin list` returns [], `plugin install` exits non-zero
+    const claudeBin = join(mockBin, "claude");
+    writeFileSync(
+      claudeBin,
+      `#!/bin/sh\nif [ "$2" = "list" ]; then echo "[]"; exit 0; fi\nexit 1\n`,
+    );
+    chmodSync(claudeBin, 0o755);
+
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: fakeHome,
+      XDG_CONFIG_HOME: undefined,
+      XDG_DATA_HOME: undefined,
+      XDG_CACHE_HOME: undefined,
+      PATH: `${mockBin}:/usr/bin:/bin`,
+    };
+    const paths = resolvePaths(env);
+    mkdirSync(join(paths.canonicalSkillsDir, "fallback-skill"), { recursive: true });
+    writeFileSync(
+      join(paths.canonicalSkillsDir, "fallback-skill/SKILL.md"),
+      "---\nname: fallback-skill\ndescription: Fallback.\n---\n",
+    );
+
+    const state: SksyncState = { version: 1, canonicalLinks: {}, harnessLinks: {} };
+    const results = projectToHarnesses({
+      harnesses: ["claude-code"],
+      paths,
+      managedSkillNames: new Set(["fallback-skill"]),
+      includeExternalSkills: false,
+      claudePlugins: [
+        {
+          marketplaceName: "acme",
+          marketplaceSource: "acme/mp",
+          pluginName: "broken-pack",
+          skillNames: ["fallback-skill"],
+        },
+      ],
+      state,
+      dryRun: false,
+      env,
+    });
+
+    const notes = results[0]?.notes.join("\n") ?? "";
+    expect(notes).toContain("warning: failed to install Claude plugin");
+    expect(notes).not.toContain("auto-skipped");
+    // Crucial: skill falls back to symlink in ~/.claude/skills instead of disappearing!
+    expect(existsSync(join(paths.claudeSkillsDir, "fallback-skill/SKILL.md"))).toBe(true);
+  });
 });

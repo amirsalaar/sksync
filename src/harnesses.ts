@@ -483,8 +483,9 @@ function syncClaudePlugins(
   offline: boolean,
   env: NodeJS.ProcessEnv,
   notes: string[],
-): void {
-  if (plugins.length === 0) return;
+): Set<string> {
+  const activeSelectors = new Set<string>();
+  if (plugins.length === 0) return activeSelectors;
 
   const projectClaudeDir = cwd ? join(cwd, ".claude") : undefined;
   const current = readClaudePluginState(claudeDir, scope, projectClaudeDir);
@@ -494,6 +495,7 @@ function syncClaudePlugins(
   for (const plugin of plugins) {
     const selector = `${plugin.pluginName}@${plugin.marketplaceName}`;
     if (current.installedAndEnabled.has(selector)) {
+      activeSelectors.add(selector);
       notes.push(`Claude plugin already installed (${scope}): ${selector}`);
     } else {
       pendingPlugins.push(plugin);
@@ -503,16 +505,16 @@ function syncClaudePlugins(
     }
   }
 
-  if (pendingPlugins.length === 0) return;
+  if (pendingPlugins.length === 0) return activeSelectors;
   if (offline) {
     notes.push(
       `offline: skipped installing ${pendingPlugins.length} missing Claude plugin(s).`,
     );
-    return;
+    return activeSelectors;
   }
   if (!commandExists("claude", env)) {
     notes.push("claude CLI not found; skipped native Claude plugin installation.");
-    return;
+    return activeSelectors;
   }
 
   for (const source of missingMarketplaces.values()) {
@@ -537,6 +539,7 @@ function syncClaudePlugins(
     const args = ["plugin", "install", selector];
     if (scope === "project") args.push("--scope", "project");
     if (dryRun) {
+      activeSelectors.add(selector);
       notes.push(`[dry-run] claude ${args.join(" ")}`);
     } else {
       try {
@@ -546,12 +549,14 @@ function syncClaudePlugins(
           stdio: "ignore",
           timeout: 30_000,
         });
+        activeSelectors.add(selector);
         notes.push(`ensured Claude plugin (${scope}): ${selector}`);
       } catch {
         notes.push(`warning: failed to install Claude plugin (${scope}) ${selector}`);
       }
     }
   }
+  return activeSelectors;
 }
 
 function syncHermesExternalDirs(
@@ -694,10 +699,21 @@ export function projectToHarnesses(options: {
 
     if (harness === "claude-code") {
       const notes: string[] = [];
-      syncClaudePlugins(claudePlugins, paths.claudeDir, "user", undefined, dryRun, offline, env, notes);
+      const activeClaudeSelectors = syncClaudePlugins(
+        claudePlugins,
+        paths.claudeDir,
+        "user",
+        undefined,
+        dryRun,
+        offline,
+        env,
+        notes,
+      );
 
       const pluginOwnedSkills = getClaudePluginDeliveredSkills(paths.claudeDir, env);
       for (const cp of claudePlugins) {
+        const selector = `${cp.pluginName}@${cp.marketplaceName}`;
+        if (!activeClaudeSelectors.has(selector)) continue;
         for (const s of cp.skillNames) pluginOwnedSkills.add(s);
       }
 
@@ -877,7 +893,7 @@ export function projectToProjectHarnesses(options: {
 
     if (harness === "claude-code") {
       const notes: string[] = [];
-      syncClaudePlugins(
+      const activeClaudeSelectors = syncClaudePlugins(
         claudePlugins,
         globalPaths.claudeDir,
         "project",
@@ -894,6 +910,8 @@ export function projectToProjectHarnesses(options: {
         projectPaths.claudeDir,
       );
       for (const cp of claudePlugins) {
+        const selector = `${cp.pluginName}@${cp.marketplaceName}`;
+        if (!activeClaudeSelectors.has(selector)) continue;
         for (const s of cp.skillNames) pluginOwnedSkills.add(s);
       }
 
