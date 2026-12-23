@@ -86,6 +86,7 @@ Select individual skills with `--skill <name>`:
 | `sksync list [-p\|-g] [--json]` | Show sources, pinned SHAs, and managed symlinks |
 | `sksync doctor [-p\|-g] [--strict] [--json]` | Audit symlinks, duplicates, hooks, caches, portability, and budget |
 | `sksync validate [path] [--strict] [--json]` | Lint a marketplace or skills repo in CI |
+| `sksync prune [--dry-run] [--json]` | Remove orphaned `repos/` and stale `checkouts/` not referenced by global or known projects |
 | `sksync self-update [--ref <tag\|main>]` | Update global Bun, npm, or pnpm `sksync` (checks GitHub and npm, rolls back on failure) |
 
 `add` flags for native plugins: `--claude-plugins`, `--antigravity-plugins`, `--codex-plugins`.

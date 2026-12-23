@@ -258,9 +258,9 @@ export function detectInstallMethod(metaPath: string = fileURLToPath(import.meta
     return "pnpm-global";
   }
   if (
-    (metaPath.includes("/lib/node_modules/sksync-cli") ||
-      metaPath.includes("/node_modules/sksync-cli")) &&
-    !metaPath.includes("/_npx/")
+    metaPath.includes("/lib/node_modules/sksync-cli") ||
+    metaPath.includes("AppData/Roaming/npm/node_modules/sksync-cli") ||
+    metaPath.includes("AppData\\Roaming\\npm\\node_modules\\sksync-cli")
   ) {
     return "npm-global";
   }
@@ -341,36 +341,24 @@ export async function runSelfUpdate(options: {
       return 1;
     }
   } else {
+    // Install first so a network error or missing Git tag never strands the user with no binary
+    const installSpec = await verifyRefExists(targetRef)
+      ? `github:${REPO_SLUG}#${targetRef}`
+      : `npm:${NPM_PACKAGE}@${targetVersion}`;
     try {
-      execFileSync("bun", ["remove", "-g", NPM_PACKAGE], { env, stdio: "ignore" });
-    } catch {
-      // Also tolerate legacy unscoped "sksync" package name during transition
-    }
-    try {
-      execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "ignore" });
-    } catch {
-      // Ignore if not installed under legacy name
-    }
-
-    try {
-      execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${targetRef}`], {
+      execFileSync("bun", ["add", "-g", installSpec], {
         env,
         stdio: "inherit",
       });
     } catch {
-      console.error(`Install of ${targetRef} failed. Attempting rollback to ${rollbackRef}...`);
-      try {
-        execFileSync("bun", ["add", "-g", `github:${REPO_SLUG}#${rollbackRef}`], {
-          env,
-          stdio: "inherit",
-        });
-        console.error(`Rolled back to ${rollbackRef}.`);
-      } catch {
-        console.error(
-          `Rollback failed. Recover manually with: bun add -g github:${REPO_SLUG}#main`,
-        );
-      }
+      console.error(`Install of ${installSpec} failed; existing sksync ${options.currentVersion} was left intact.`);
       return 1;
+    }
+    // Clean up legacy unscoped "sksync" package name only after the new install succeeds
+    try {
+      execFileSync("bun", ["remove", "-g", "sksync"], { env, stdio: "ignore" });
+    } catch {
+      // Ignore if not installed under legacy name
     }
   }
 

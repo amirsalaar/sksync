@@ -201,6 +201,9 @@ export function loadState(statePath: string): SksyncState {
   if (isStringArray(raw.antigravityPluginPaths)) {
     state.antigravityPluginPaths = raw.antigravityPluginPaths;
   }
+  if (isStringArray(raw.knownProjects)) {
+    state.knownProjects = raw.knownProjects;
+  }
   return state;
 }
 

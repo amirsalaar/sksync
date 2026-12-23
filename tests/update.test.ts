@@ -108,6 +108,7 @@ describe("update helpers", () => {
     expect(detectBunGlobalInstall("/Users/me/dev/sksync/src/cli.ts")).toBe(false);
 
     expect(detectInstallMethod("/Users/me/.local/lib/node_modules/sksync-cli/dist/cli.js")).toBe("npm-global");
+    expect(detectInstallMethod("/Users/me/project/node_modules/sksync-cli/dist/cli.js")).toBe("other");
     expect(detectInstallMethod("/Users/me/Library/pnpm/global/5/node_modules/sksync-cli/dist/cli.js")).toBe("pnpm-global");
     expect(detectInstallMethod("/Users/me/.npm/_npx/123/node_modules/sksync-cli/dist/cli.js")).toBe("other");
     expect(detectInstallMethod("/$bunfs/root/sksync")).toBe("other");

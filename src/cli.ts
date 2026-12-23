@@ -20,7 +20,7 @@ import {
   shouldPromptHarnesses,
 } from "./prompts";
 import { runDoctor, validateMarketplaceRepo } from "./doctor";
-import { materializeSource } from "./git";
+import { materializeSource, pruneStoreCache } from "./git";
 import {
   collectCanonicalSkillPaths,
   detectInstalledHarnesses,
@@ -67,7 +67,8 @@ Commands:
   list [--json]              Show configured sources, resolved skills, and managed symlinks
   doctor [--strict] [--json] Audit duplicates, broken symlinks/hooks, stale caches, portability, budget
   validate [path] [--strict] Validate a marketplace or skills repo (no skill-only plugins, no commands/, etc.)
-  self-update [--ref <ref>]  Update global sksync to the latest GitHub Release (or explicit ref)
+  prune [--dry-run] [--json] Remove orphaned repos/ and stale checkouts/ not used by global or known projects
+  self-update [--ref <ref>]  Update global sksync to the latest release (Bun, npm, pnpm)
 
 Scope Options:
   -g, --global               Target global scope (~/.config/sksync, ~/.agents/skills)
@@ -420,6 +421,15 @@ export function runSync(
   if (!options.dryRun) {
     saveLockfile(activeLockPath, lock);
     saveState(activeStatePath, state);
+    if (isProject && options.projectPaths) {
+      const globalState = loadState(paths.statePath);
+      const known = new Set(globalState.knownProjects ?? []);
+      if (!known.has(options.projectPaths.projectRoot)) {
+        known.add(options.projectPaths.projectRoot);
+        globalState.knownProjects = [...known].sort();
+        saveState(paths.statePath, globalState);
+      }
+    }
   }
 
   if (options.json) {
@@ -872,6 +882,75 @@ export async function main(
       ? report.issues.some((i) => i.severity === "error" || i.severity === "warn")
       : report.issues.some((i) => i.severity === "error");
     return hasFailure ? 1 : 0;
+  }
+
+  if (parsed.command === "prune" || parsed.command === "gc") {
+    const keepLocalPaths = new Set<string>();
+    const globalLock = loadLockfile(paths.lockPath);
+    for (const rec of Object.values(globalLock.sources)) {
+      if (rec?.localPath) keepLocalPaths.add(rec.localPath);
+    }
+
+    const globalState = loadState(paths.statePath);
+    const keptProjects: string[] = [];
+    const droppedProjects: string[] = [];
+    for (const projRoot of globalState.knownProjects ?? []) {
+      const projLockPath = resolve(projRoot, ".sksync.lock.json");
+      if (existsSync(projLockPath)) {
+        keptProjects.push(projRoot);
+        try {
+          const projLock = loadLockfile(projLockPath);
+          for (const rec of Object.values(projLock.sources)) {
+            if (rec?.localPath) keepLocalPaths.add(rec.localPath);
+          }
+        } catch {
+          // Keep project registered even if lockfile temporarily invalid
+        }
+      } else {
+        droppedProjects.push(projRoot);
+      }
+    }
+
+    const result = pruneStoreCache({
+      reposDir: paths.reposDir,
+      checkoutsDir: paths.checkoutsDir,
+      keepLocalPaths,
+      dryRun,
+    });
+    if (!dryRun && droppedProjects.length > 0) {
+      globalState.knownProjects = keptProjects.sort();
+      saveState(paths.statePath, globalState);
+    }
+
+    const reclaimedMB = (result.reclaimedBytes / (1024 * 1024)).toFixed(1);
+    if (jsonOut) {
+      console.log(
+        JSON.stringify(
+          {
+            dryRun,
+            removedCheckouts: result.removedCheckouts,
+            removedRepos: result.removedRepos,
+            reclaimedBytes: result.reclaimedBytes,
+            keptProjects,
+            droppedProjects,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(
+        `${dryRun ? "[dry-run] Would remove" : "Removed"} ${result.removedCheckouts.length} stale checkout(s) and ${result.removedRepos.length} orphaned repo(s) (${reclaimedMB} MB).`,
+      );
+      if (keptProjects.length === 0) {
+        console.log(
+          "Note: no project roots are registered yet. Run \"sksync sync -p\" inside active repos before pruning if you want to keep their cached checkouts.",
+        );
+      }
+      for (const p of result.removedCheckouts) console.log(`  - checkout: ${p}`);
+      for (const r of result.removedRepos) console.log(`  - repo: ${r}`);
+    }
+    return 0;
   }
 
   if (parsed.command === "validate") {

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { LockSourceEntry, SourceSpec } from "./types";
 
@@ -123,6 +124,13 @@ export type MaterializedSource = {
   action: "cloned" | "updated" | "cached" | "local";
 };
 
+function worktreeKeyFor(commit: string, sparsePaths?: readonly string[]): string {
+  if (!sparsePaths || sparsePaths.length === 0) return commit;
+  const canonical = [...new Set(sparsePaths)].sort().join("\0");
+  const digest = createHash("sha256").update(canonical).digest("hex").slice(0, 8);
+  return `${commit}-${digest}`;
+}
+
 function ensurePinnedWorktree(options: {
   repoDir: string;
   checkoutsDir: string;
@@ -132,7 +140,7 @@ function ensurePinnedWorktree(options: {
   offline: boolean;
 }): string {
   const { repoDir, checkoutsDir, cacheKey, commit, sparsePaths, offline } = options;
-  const checkoutPath = join(checkoutsDir, cacheKey, commit);
+  const checkoutPath = join(checkoutsDir, cacheKey, worktreeKeyFor(commit, sparsePaths));
   if (existsSync(join(checkoutPath, ".git"))) {
     return checkoutPath;
   }
@@ -155,10 +163,141 @@ function ensurePinnedWorktree(options: {
   runGit(wtArgs, repoDir);
 
   if (hasSparse) {
-    runGit(["sparse-checkout", "set", "--cone", ...sparsePaths!], checkoutPath);
-    runGit(["checkout", "--detach", commit], checkoutPath);
+    try {
+      runGit(["sparse-checkout", "set", "--cone", ...sparsePaths!], checkoutPath);
+      runGit(["checkout", "--detach", commit], checkoutPath);
+    } catch (err) {
+      try {
+        runGit(["worktree", "remove", "--force", checkoutPath], repoDir);
+      } catch {
+        rmSync(checkoutPath, { recursive: true, force: true });
+      }
+      throw err;
+    }
   }
   return checkoutPath;
+}
+
+function dirSizeBytes(target: string): number {
+  let total = 0;
+  try {
+    const entries = readdirSync(target, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = join(target, entry.name);
+      if (entry.isDirectory()) {
+        total += dirSizeBytes(full);
+      } else if (entry.isFile()) {
+        total += statSync(full).size;
+      }
+    }
+  } catch {
+    // Ignore unreadable paths
+  }
+  return total;
+}
+
+/**
+ * Remove stale immutable worktrees in `checkoutsDir` and unreferenced clones in `reposDir`.
+ * Protects everything referenced by `keepLocalPaths`.
+ */
+export function pruneStoreCache(options: {
+  reposDir: string;
+  checkoutsDir: string;
+  keepLocalPaths: ReadonlySet<string>;
+  dryRun: boolean;
+}): { removedCheckouts: string[]; removedRepos: string[]; reclaimedBytes: number } {
+  const { reposDir, checkoutsDir, dryRun } = options;
+  const keepResolved = new Set([...options.keepLocalPaths].map((p) => resolve(p)));
+
+  const liveRepoRoots = new Set<string>();
+  const reposRootResolved = resolve(reposDir);
+  const checkoutsRootResolved = resolve(checkoutsDir);
+
+  for (const p of keepResolved) {
+    if (p.startsWith(reposRootResolved + "/")) {
+      liveRepoRoots.add(p);
+    } else if (p.startsWith(checkoutsRootResolved + "/")) {
+      const rel = p.slice(checkoutsRootResolved.length + 1);
+      const parts = rel.split("/");
+      if (parts.length >= 2) {
+        const cacheKey = parts.slice(0, -1).join("/");
+        liveRepoRoots.add(join(reposRootResolved, cacheKey));
+      }
+    }
+  }
+
+  const removedCheckouts: string[] = [];
+  const removedRepos: string[] = [];
+  let reclaimedBytes = 0;
+
+  const walkCheckouts = (dir: string, depth: number): void => {
+    if (!existsSync(dir) || depth > 20) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const full = resolve(dir, entry.name);
+      if (existsSync(join(full, ".git"))) {
+        if (!keepResolved.has(full)) {
+          reclaimedBytes += dirSizeBytes(full);
+          removedCheckouts.push(full);
+          if (!dryRun) {
+            const rel = full.slice(checkoutsRootResolved.length + 1);
+            const parts = rel.split("/");
+            const cacheKey = parts.slice(0, -1).join("/");
+            const ownerRepo = join(reposRootResolved, cacheKey);
+            if (existsSync(join(ownerRepo, ".git"))) {
+              try {
+                runGit(["worktree", "remove", "--force", full], ownerRepo);
+                runGit(["worktree", "prune"], ownerRepo);
+              } catch {
+                rmSync(full, { recursive: true, force: true });
+              }
+            } else {
+              rmSync(full, { recursive: true, force: true });
+            }
+          }
+        }
+      } else {
+        walkCheckouts(full, depth + 1);
+        if (!dryRun) {
+          try {
+            if (readdirSync(full).length === 0) rmSync(full, { recursive: true, force: true });
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    }
+  };
+  walkCheckouts(checkoutsRootResolved, 0);
+
+  const walkRepos = (dir: string, depth: number): void => {
+    if (!existsSync(dir) || depth > 20) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const full = resolve(dir, entry.name);
+      if (existsSync(join(full, ".git"))) {
+        if (!liveRepoRoots.has(full)) {
+          reclaimedBytes += dirSizeBytes(full);
+          removedRepos.push(full);
+          if (!dryRun) {
+            rmSync(full, { recursive: true, force: true });
+          }
+        }
+      } else {
+        walkRepos(full, depth + 1);
+        if (!dryRun) {
+          try {
+            if (readdirSync(full).length === 0) rmSync(full, { recursive: true, force: true });
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    }
+  };
+  walkRepos(reposRootResolved, 0);
+
+  return { removedCheckouts, removedRepos, reclaimedBytes };
 }
 
 export function materializeSource(
@@ -224,6 +363,7 @@ export function materializeSource(
   }
 
   let action: MaterializedSource["action"] = "cached";
+  let didFetch = false;
 
   if (!alreadyCloned) {
     if (options.offline) {
@@ -232,6 +372,9 @@ export function materializeSource(
     mkdirSync(dirname(dest), { recursive: true });
     const hasSparse = Boolean(spec.sparsePaths && spec.sparsePaths.length > 0);
     const cloneArgs = ["clone", "--depth", "1"];
+    if (usePinned || hasSparse) {
+      cloneArgs.push("--no-checkout");
+    }
     if (hasSparse) {
       cloneArgs.push("--filter=blob:none", "--sparse");
     }
@@ -241,8 +384,9 @@ export function materializeSource(
     cloneArgs.push(normalized.url, dest);
     runGit(cloneArgs);
 
-    if (hasSparse) {
+    if (hasSparse && !usePinned) {
       runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths!], dest);
+      runGit(["checkout", "--detach", "HEAD"], dest);
     }
 
     const targetRef =
@@ -250,9 +394,10 @@ export function materializeSource(
     if (targetRef && !usePinned) {
       runGit(["fetch", "--depth", "1", "origin", targetRef], dest);
       runGit(["checkout", "--detach", targetRef], dest);
+      didFetch = true;
     }
     action = "cloned";
-  } else if (options.update || (!usePinned && pinnedCommit)) {
+  } else if (options.update || (!usePinned && pinnedCommit) || (usePinned && !pinnedCommit && spec.ref)) {
     if (options.dryRun) {
       action = options.offline ? "cached" : "updated";
     } else if (!options.offline) {
@@ -262,14 +407,17 @@ export function materializeSource(
       if (!usePinned && pinnedCommit) {
         runGit(["fetch", "--depth", "1", "origin", pinnedCommit], dest);
         runGit(["checkout", "--detach", pinnedCommit], dest);
+        didFetch = true;
         action = "updated";
       } else if (spec.ref) {
         runGit(["fetch", "--depth", "1", "origin", spec.ref], dest);
         if (!usePinned) runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+        didFetch = true;
         action = "updated";
       } else {
         runGit(["fetch", "--depth", "1", "origin", "HEAD"], dest);
         if (!usePinned) runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+        didFetch = true;
         action = "updated";
       }
     }
@@ -280,7 +428,7 @@ export function materializeSource(
   if (usePinned) {
     if (pinnedCommit) {
       resolvedCommit = pinnedCommit;
-    } else if (options.update && !options.offline) {
+    } else if (didFetch) {
       resolvedCommit = runGit(["rev-parse", "FETCH_HEAD"], dest);
     } else if (spec.ref && /^[0-9a-f]{7,40}$/i.test(spec.ref)) {
       resolvedCommit = spec.ref;
@@ -289,7 +437,11 @@ export function materializeSource(
     }
 
     if (options.dryRun) {
-      const previewPath = join(options.checkoutsDir!, normalized.cacheKey, resolvedCommit);
+      const previewPath = join(
+        options.checkoutsDir!,
+        normalized.cacheKey,
+        worktreeKeyFor(resolvedCommit, spec.sparsePaths),
+      );
       return {
         localPath: previewPath,
         action,
@@ -324,6 +476,17 @@ export function materializeSource(
         updatedAt: new Date().toISOString(),
       },
     };
+  }
+
+  // Global scope reads `dest` directly — materialize its working tree if it was previously cloned with --no-checkout
+  if (!options.dryRun && existsSync(join(dest, ".git"))) {
+    const entries = readdirSync(dest);
+    if (entries.length === 1 && entries[0] === ".git") {
+      if (spec.sparsePaths && spec.sparsePaths.length > 0) {
+        runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths], dest);
+      }
+      runGit(["checkout", "--detach", "HEAD"], dest);
+    }
   }
 
   resolvedCommit = runGit(["rev-parse", "HEAD"], dest);

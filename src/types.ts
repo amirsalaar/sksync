@@ -185,6 +185,8 @@ export type SksyncState = {
   harnessLinks: Record<string, Record<string, string>>;
   /** Managed plugin directory paths registered in Antigravity plugins.json */
   antigravityPluginPaths?: string[];
+  /** Known project roots with .sksync.json (used by `sksync prune` to protect live caches) */
+  knownProjects?: string[];
 };
 
 export type DoctorSeverity = "error" | "warn" | "info";
