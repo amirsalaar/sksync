@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname } from "node:path";
 import {
   ALL_HARNESSES,
   type HarnessName,
@@ -159,7 +159,14 @@ export function loadLockfile(lockPath: string): SksyncLockfile {
   if (!existsSync(lockPath)) {
     return { version: 1, sources: {} };
   }
-  const raw = JSON.parse(readFileSync(lockPath, "utf8")) as unknown;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(lockPath, "utf8")) as unknown;
+  } catch (error) {
+    throw new Error(
+      `Invalid JSON in lockfile ${lockPath}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.sources)) {
     throw new Error(`Invalid lockfile at ${lockPath}`);
   }
@@ -175,7 +182,12 @@ export function loadState(statePath: string): SksyncState {
   if (!existsSync(statePath)) {
     return { version: 1, canonicalLinks: {}, harnessLinks: {} };
   }
-  const raw = JSON.parse(readFileSync(statePath, "utf8")) as unknown;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(statePath, "utf8")) as unknown;
+  } catch {
+    return { version: 1, canonicalLinks: {}, harnessLinks: {} };
+  }
   if (!isRecord(raw) || raw.version !== 1) {
     return { version: 1, canonicalLinks: {}, harnessLinks: {} };
   }
@@ -185,7 +197,11 @@ export function loadState(statePath: string): SksyncState {
   const harnessLinks = isRecord(raw.harnessLinks)
     ? (raw.harnessLinks as SksyncState["harnessLinks"])
     : {};
-  return { version: 1, canonicalLinks, harnessLinks };
+  const state: SksyncState = { version: 1, canonicalLinks, harnessLinks };
+  if (isStringArray(raw.antigravityPluginPaths)) {
+    state.antigravityPluginPaths = raw.antigravityPluginPaths;
+  }
+  return state;
 }
 
 export function saveState(statePath: string, state: SksyncState): void {

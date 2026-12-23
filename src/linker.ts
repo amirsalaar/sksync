@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -6,6 +7,7 @@ import {
   readFileSync,
   readlinkSync,
   renameSync,
+  rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -40,7 +42,16 @@ function backupEntry(entryPath: string, backupRoot: string, name: string, dryRun
   const dest = join(backupRoot, stamp, name);
   if (!dryRun) {
     mkdirSync(dirname(dest), { recursive: true });
-    renameSync(entryPath, dest);
+    try {
+      renameSync(entryPath, dest);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "EXDEV") {
+        cpSync(entryPath, dest, { recursive: true, verbatimSymlinks: true });
+        rmSync(entryPath, { recursive: true, force: true });
+      } else {
+        throw err;
+      }
+    }
   }
   return dest;
 }

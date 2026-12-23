@@ -232,12 +232,17 @@ function syncAntigravityPluginsAndSkills(options: {
     }
 
     const existingEntries = Array.isArray(skillsObj.entries) ? skillsObj.entries : [];
-    const targetResolved = resolve(canonicalSkillsDir);
+    const targetResolved = canonicalSkillsDir.startsWith("./")
+      ? resolve(configDir, canonicalSkillsDir)
+      : expandConfigPath(canonicalSkillsDir, homeDir);
     let foundIdx = -1;
     for (let i = 0; i < existingEntries.length; i++) {
       const entry = existingEntries[i];
       if (!isRecord(entry) || typeof entry.path !== "string") continue;
-      if (expandConfigPath(entry.path, homeDir) === targetResolved) {
+      const expandedEntry = entry.path.startsWith("~/")
+        ? resolve(homeDir, entry.path.slice(2))
+        : resolve(configDir, entry.path);
+      if (expandedEntry === targetResolved) {
         foundIdx = i;
         break;
       }
@@ -346,7 +351,7 @@ function readClaudePluginState(
   return { marketplaces, installedAndEnabled };
 }
 
-function readCodexPluginState(codexDir: string): {
+export function readCodexPluginState(codexDir: string): {
   marketplaces: Set<string>;
   installedAndEnabled: Set<string>;
 } {
@@ -603,12 +608,18 @@ function syncHermesExternalDirs(
     if (dryRun) {
       notes.push(`[dry-run] hermes config set skills.external_dirs '["${canonical}"]'`);
     } else {
-      execFileSync("hermes", ["config", "set", "skills.external_dirs", JSON.stringify([canonical])], {
-        env,
-        stdio: "ignore",
-        timeout: 15_000,
-      });
-      notes.push(`configured Hermes skills.external_dirs -> ["${canonical}"] (default skills preserved).`);
+      try {
+        execFileSync("hermes", ["config", "set", "skills.external_dirs", JSON.stringify([canonical])], {
+          env,
+          stdio: "ignore",
+          timeout: 15_000,
+        });
+        notes.push(`configured Hermes skills.external_dirs -> ["${canonical}"] (default skills preserved).`);
+      } catch {
+        notes.push(
+          `warning: failed to update Hermes config; add "${canonical}" to skills.external_dirs in ${configYaml}.`,
+        );
+      }
     }
   } else {
     notes.push(

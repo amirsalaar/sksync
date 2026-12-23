@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { discoverRepo, parseSkillFrontmatter } from "./discovery";
-import { getClaudePluginDeliveredSkills } from "./harnesses";
+import { getClaudePluginDeliveredSkills, readCodexPluginState } from "./harnesses";
 import { resolveProjectPaths, type RuntimePaths } from "./paths";
 import type { DoctorIssue, DoctorReport } from "./types";
 
@@ -263,23 +263,15 @@ function scanCodexDuplicatePlugins(
   canonicalNames: ReadonlySet<string>,
   issues: DoctorIssue[],
 ): void {
-  const configPath = join(codexDir, "config.toml");
   const cacheDir = join(codexDir, "plugins", "cache");
-  if (!existsSync(configPath) || !existsSync(cacheDir)) return;
+  if (!existsSync(cacheDir)) return;
 
-  const text = readFileSync(configPath, "utf8");
-  const enabledPlugins = new Set<string>();
-  const blocks = text.split(/(?=^\[)/m);
-  for (const block of blocks) {
-    const m = block.match(/^\[plugins\."([^"]+)"\]/);
-    if (!m) continue;
-    if (/^enabled\s*=\s*false/m.test(block)) continue;
-    enabledPlugins.add(m[1]!);
-  }
-
-  for (const pluginId of enabledPlugins) {
-    const [pluginName, marketplace] = pluginId.split("@");
-    if (!pluginName || !marketplace) continue;
+  const { installedAndEnabled } = readCodexPluginState(codexDir);
+  for (const pluginId of installedAndEnabled) {
+    const atIdx = pluginId.lastIndexOf("@");
+    if (atIdx <= 0) continue;
+    const pluginName = pluginId.slice(0, atIdx);
+    const marketplace = pluginId.slice(atIdx + 1);
     const pluginCacheDir = join(cacheDir, marketplace, pluginName);
     if (!existsSync(pluginCacheDir)) continue;
 

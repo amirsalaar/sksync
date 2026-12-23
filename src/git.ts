@@ -17,7 +17,13 @@ export function normalizeRepo(repo: string, homeDir: string): NormalizedRepo {
     const abs = resolve(homeDir, trimmed.slice(2));
     return classifyLocalOrGit(abs);
   }
-  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")) {
+  if (
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("./") ||
+    trimmed.startsWith("../")
+  ) {
     const abs = resolve(trimmed);
     return classifyLocalOrGit(abs);
   }
@@ -247,7 +253,9 @@ export function materializeSource(
     }
     action = "cloned";
   } else if (options.update || (!usePinned && pinnedCommit)) {
-    if (!options.offline) {
+    if (options.dryRun) {
+      action = options.offline ? "cached" : "updated";
+    } else if (!options.offline) {
       if (spec.sparsePaths && spec.sparsePaths.length > 0 && !usePinned) {
         runGit(["sparse-checkout", "set", "--cone", ...spec.sparsePaths], dest);
       }

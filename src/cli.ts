@@ -3,7 +3,6 @@ import pkg from "../package.json";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as readline from "node:readline/promises";
 import * as clack from "@clack/prompts";
 import {
   loadConfig,
@@ -92,6 +91,7 @@ Options:
   --when-tag <t1,t2>         Gate added source behind machine tag(s)
   --frozen-lockfile          Checkout exact commit SHAs from lockfile
   --offline                  Use cached local repo store without network calls
+  --force                    Overwrite existing config.json / .sksync.json on "init"
   --no-sync                  With add/remove, update config only
   --json                     Machine-readable JSON output
   -h, --help                 Show help
@@ -109,6 +109,24 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   const positionals: string[] = [];
   const flags = new Set<string>();
   const values = new Map<string, string[]>();
+
+  const booleanFlags = new Set([
+    "--help",
+    "--version",
+    "--global",
+    "--project",
+    "--dry-run",
+    "--force",
+    "--all",
+    "--strict",
+    "--offline",
+    "--frozen-lockfile",
+    "--no-sync",
+    "--json",
+    "--claude-plugins",
+    "--antigravity-plugins",
+    "--codex-plugins",
+  ]);
 
   const valueFlags = new Set([
     "--tag",
@@ -141,6 +159,22 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       flags.add("--project");
       continue;
     }
+    // Support --flag=value syntax cleanly
+    const eqIdx = arg.startsWith("--") ? arg.indexOf("=") : -1;
+    if (eqIdx > 0) {
+      const flagName = arg.slice(0, eqIdx);
+      const inlineValue = arg.slice(eqIdx + 1);
+      if (valueFlags.has(flagName)) {
+        if (!inlineValue) {
+          throw new Error(`Missing value for ${flagName}. Run "sksync --help" for usage.`);
+        }
+        const list = values.get(flagName) ?? [];
+        list.push(inlineValue);
+        values.set(flagName, list);
+        continue;
+      }
+      throw new Error(`Unknown option "${flagName}". Run "sksync --help" for usage.`);
+    }
     if (valueFlags.has(arg)) {
       const next = argv[i + 1];
       if (!next || next.startsWith("-")) {
@@ -152,9 +186,12 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       i++;
       continue;
     }
-    if (arg.startsWith("--")) {
+    if (booleanFlags.has(arg)) {
       flags.add(arg);
       continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      throw new Error(`Unknown option "${arg}". Run "sksync --help" for usage.`);
     }
     positionals.push(arg);
   }
@@ -172,20 +209,18 @@ function csvValues(values: Map<string, string[]>, key: string): string[] {
 }
 
 async function promptScope(projectRoot: string): Promise<InstallScope> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = (
-      await rl.question(
-        `Install scope: [p]roject (${basename(projectRoot)}/.agents/skills) or [g]lobal (~/.agents/skills)? [P/g] `,
-      )
-    )
-      .trim()
-      .toLowerCase();
-    if (answer === "g" || answer === "global") return "global";
-    return "project";
-  } finally {
-    rl.close();
+  const answer = await clack.select({
+    message: `Inside Git repo "${basename(projectRoot)}". Choose install scope:`,
+    options: [
+      { value: "project", label: "Project", hint: `${basename(projectRoot)}/.agents/skills (pinned per SHA)` },
+      { value: "global", label: "Global", hint: "~/.agents/skills" },
+    ],
+  });
+  if (clack.isCancel(answer)) {
+    clack.cancel("Cancelled.");
+    process.exit(0);
   }
+  return answer as InstallScope;
 }
 
 async function resolveScope(options: {
@@ -674,7 +709,9 @@ export async function main(
 
     if (!dryRun) saveConfig(activeConfigPath, config);
     if (parsed.flags.has("--no-sync")) {
-      console.log(`Saved source "${alias}" (${repo}) to ${activeConfigPath} (${scope})`);
+      console.log(
+        `${dryRun ? "[dry-run] Would save" : "Saved"} source "${alias}" (${repo}) to ${activeConfigPath} (${scope})`,
+      );
       return 0;
     }
     const code = await runSync(paths, {
@@ -721,7 +758,9 @@ export async function main(
     }
     if (!dryRun) saveConfig(activeConfigPath, config);
     if (parsed.flags.has("--no-sync")) {
-      console.log(`Removed "${selector}" from ${activeConfigPath} (${scope})`);
+      console.log(
+        `${dryRun ? "[dry-run] Would remove" : "Removed"} "${selector}" from ${activeConfigPath} (${scope})`,
+      );
       return 0;
     }
     return runSync(paths, {

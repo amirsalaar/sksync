@@ -46,7 +46,7 @@ export function resolveSources(
   config: SksyncConfig,
   entries: readonly DiscoveredSourceEntry[],
 ): ResolutionResult {
-  const globalExcludes = new Set(config.exclude ?? []);
+  const globalExcludes = config.exclude ?? [];
   const activeTags = config.tags ?? [];
 
   const chosenSkills = new Map<string, ResolvedSkill>();
@@ -129,7 +129,7 @@ export function resolveSources(
 
     // Filter exclusions & resolve conflicts deterministically (earlier source wins)
     for (const candidate of candidates) {
-      if (globalExcludes.has(candidate.name) || matchesAny(candidate.name, sourceExcludes)) {
+      if (matchesAny(candidate.name, globalExcludes) || matchesAny(candidate.name, sourceExcludes)) {
         continue;
       }
       const existing = chosenSkills.get(candidate.name);
@@ -157,6 +157,11 @@ export function resolveSources(
     // Resolve Claude native plugins (backwards-compatible with claudePlugins and nativePlugins.claude)
     const claudeMpName = discovered.claudeMarketplaceName ?? discovered.marketplaceName;
     const claudeOptIn = spec.nativePlugins?.claude ?? spec.claudePlugins;
+    if (!claudeMpName && claudeOptIn) {
+      warnings.push(
+        `Source "${alias}": Claude native plugins requested, but repo has no Claude/Agent Plugins marketplace manifest.`,
+      );
+    }
     if (claudeMpName) {
       if (claudeOptIn === true) {
         for (const plugin of discovered.plugins) {
@@ -217,6 +222,11 @@ export function resolveSources(
     // Resolve Codex native plugins (only non-skill plugins when set to true)
     const codexMpName = discovered.codexMarketplaceName ?? discovered.marketplaceName;
     const codexOptIn = spec.nativePlugins?.codex;
+    if (!codexMpName && codexOptIn) {
+      warnings.push(
+        `Source "${alias}": Codex native plugins requested, but repo has no Codex/Agent Plugins marketplace manifest.`,
+      );
+    }
     if (codexMpName) {
       if (codexOptIn === true) {
         for (const plugin of discovered.plugins) {

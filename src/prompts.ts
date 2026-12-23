@@ -138,12 +138,12 @@ export function shouldPromptHarnesses(options: {
 }
 
 const HARNESS_HINTS: Record<HarnessName, string> = {
-  codex: "reads ~/.agents/skills natively",
+  codex: "reads .agents/skills natively",
   "claude-code": "symlinks + native Claude plugins",
-  pi: "reads ~/.agents/skills natively",
+  pi: "reads .agents/skills natively",
   hermes: "uses skills.external_dirs (global only)",
-  cursor: "symlinks ~/.cursor/skills",
-  opencode: "reads ~/.agents/skills natively",
+  cursor: "symlinks .cursor/skills",
+  opencode: "native in projects; symlinks ~/.config/opencode/skills globally",
   antigravity: "skills.json + native plugins.json",
 };
 
@@ -210,76 +210,81 @@ export async function promptAddSelection(options: {
       ),
   );
 
-  const modeOptions: Array<{ value: string; label: string; hint?: string }> = [
-    { value: "all", label: `All skills (${totalSkills})`, hint: "symlink everything into ~/.agents/skills" },
-  ];
-  if (profileNames.length > 0) {
-    modeOptions.push({
-      value: "profiles",
-      label: "Choose profile(s)",
-      hint: profileNames.join(", "),
-    });
-  }
-  if (items.length > 1) {
-    modeOptions.push({
-      value: "pick",
-      label: "Pick specific plugins / skills",
-      hint: "interactive checklist",
-    });
-  }
+  // Skip the pointless 1-option menu for single-skill repos with no profiles
+  if (profileNames.length === 0 && items.length <= 1) {
+    p.log.info(`Selected all skills (${totalSkills}).`);
+  } else {
+    const modeOptions: Array<{ value: string; label: string; hint?: string }> = [
+      { value: "all", label: `All skills (${totalSkills})`, hint: "symlink into .agents/skills" },
+    ];
+    if (profileNames.length > 0) {
+      modeOptions.push({
+        value: "profiles",
+        label: "Choose profile(s)",
+        hint: profileNames.join(", "),
+      });
+    }
+    if (items.length > 1) {
+      modeOptions.push({
+        value: "pick",
+        label: "Pick specific plugins / skills",
+        hint: "interactive checklist",
+      });
+    }
 
-  const mode = await p.select({
-    message: "What do you want to install?",
-    options: modeOptions,
-  });
-  if (p.isCancel(mode)) {
-    p.cancel("Cancelled.");
-    return null;
-  }
-
-  if (mode === "profiles") {
-    const pickedProfiles = await p.multiselect({
-      message: "Select profile(s) to enable",
-      options: profileNames.map((name) => {
-        const prof = discovered.profiles[name];
-        const parts: string[] = [];
-        if (prof?.plugins?.length) parts.push(`${prof.plugins.length} plugin(s)`);
-        if (prof?.skills?.length) parts.push(`${prof.skills.length} skill(s)`);
-        return {
-          value: name,
-          label: name,
-          hint: prof?.description ?? (parts.length > 0 ? parts.join(", ") : undefined),
-        };
-      }),
-      required: true,
+    const mode = await p.select({
+      message: "What do you want to install?",
+      options: modeOptions,
     });
-    if (p.isCancel(pickedProfiles)) {
+    if (p.isCancel(mode)) {
       p.cancel("Cancelled.");
       return null;
     }
-    nextSpec.profiles = pickedProfiles;
-  } else if (mode === "pick") {
-    const picked = await p.multiselect({
-      message: "Select plugins and/or skills (space to toggle, enter to confirm)",
-      options: items.map((item) => ({
-        value: item.value,
-        label: item.label,
-        hint: item.hint,
-      })),
-      required: true,
-    });
-    if (p.isCancel(picked)) {
-      p.cancel("Cancelled.");
-      return null;
+
+    if (mode === "profiles") {
+      const pickedProfiles = await p.multiselect({
+        message: "Select profile(s) to enable",
+        options: profileNames.map((name) => {
+          const prof = discovered.profiles[name];
+          const parts: string[] = [];
+          if (prof?.plugins?.length) parts.push(`${prof.plugins.length} plugin(s)`);
+          if (prof?.skills?.length) parts.push(`${prof.skills.length} skill(s)`);
+          return {
+            value: name,
+            label: name,
+            hint: prof?.description ?? (parts.length > 0 ? parts.join(", ") : undefined),
+          };
+        }),
+        required: true,
+      });
+      if (p.isCancel(pickedProfiles)) {
+        p.cancel("Cancelled.");
+        return null;
+      }
+      nextSpec.profiles = pickedProfiles;
+    } else if (mode === "pick") {
+      const picked = await p.multiselect({
+        message: "Select plugins and/or skills (space to toggle, enter to confirm)",
+        options: items.map((item) => ({
+          value: item.value,
+          label: item.label,
+          hint: item.hint,
+        })),
+        required: true,
+      });
+      if (p.isCancel(picked)) {
+        p.cancel("Cancelled.");
+        return null;
+      }
+      const pickedPlugins: string[] = [];
+      const pickedSkills: string[] = [];
+      for (const val of picked) {
+        if (val.startsWith("plugin:")) pickedPlugins.push(val.slice("plugin:".length));
+        if (val.startsWith("skill:")) pickedSkills.push(val.slice("skill:".length));
+      }
+      if (pickedPlugins.length > 0) nextSpec.plugins = pickedPlugins;
+      if (pickedSkills.length > 0) nextSpec.skills = pickedSkills;
     }
-    const pickedPlugins: string[] = [];
-    const pickedSkills: string[] = [];
-    for (const val of picked) {
-      if (val.startsWith("plugin:")) pickedPlugins.push(val.slice("plugin:".length));
-      if (val.startsWith("skill:")) pickedSkills.push(val.slice("skill:".length));
-    }
-    if (pickedPlugins.length > 0) nextSpec.plugins = pickedPlugins;
-    if (pickedSkills.length > 0) nextSpec.skills = pickedSkills;
   }
 
   // Ask about non-skill native plugins only when the repo actually carries them for active harnesses
