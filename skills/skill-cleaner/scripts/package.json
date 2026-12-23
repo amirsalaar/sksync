@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Marks skill-cleaner.ts as ESM. Without this, Node loads the .ts as CommonJS, the import.meta.url entrypoint guard never matches process.argv[1], main() never runs, and the analyzer exits 0 printing nothing."
+}

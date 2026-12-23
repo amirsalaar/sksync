@@ -1,0 +1,23 @@
+{
+  "name": "sksync",
+  "displayName": "sksync Skills & Tooling",
+  "description": "Bundled Agent Skills for sksync setup, migration, auditing, creation, cleanup, and Agent Plugins v1.1.0 authoring.",
+  "skills": [
+    { "path": "skills/sksync" },
+    { "path": "skills/migrate-to-sksync" },
+    { "path": "skills/skill-audit" },
+    { "path": "skills/agent-plugins" },
+    { "path": "skills/skill-creator" },
+    { "path": "skills/skill-cleaner" }
+  ],
+  "profiles": {
+    "core": {
+      "description": "sksync setup, troubleshooting, and migration skills",
+      "skills": ["sksync", "migrate-to-sksync"]
+    },
+    "authoring": {
+      "description": "Author, validate, audit, and clean Agent Skills and Agent Plugins",
+      "skills": ["agent-plugins", "skill-audit", "skill-creator", "skill-cleaner"]
+    }
+  }
+}

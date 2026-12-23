@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skill Creator"
+  short_description: "Create, test, benchmark, and optimize Agent Skills"
+  default_prompt: "Use $skill-creator to create, evaluate, or improve an Agent Skill."
