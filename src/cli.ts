@@ -77,7 +77,7 @@ Scope Options:
 Options:
   --dry-run                  Preview all changes without mutating disk or lockfile
   --tag <t1,t2>              Override active machine tags for sync/update
-  --harnesses <h1,h2>        Harnesses for init (codex,claude-code,pi,hermes,cursor,opencode,antigravity)
+  --harnesses <h1,h2>        Harnesses for init (codex,claude-code,pi,hermes,cursor,opencode,antigravity,github-copilot)
   --alias <name>             Short alias for "add"
   --ref <branch|tag|sha>     Git ref for "add"
   --sparse <p1,p2>           Sparse-checkout paths for large monorepos on "add"

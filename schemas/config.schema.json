@@ -13,7 +13,7 @@
       "minItems": 1,
       "items": {
         "type": "string",
-        "enum": ["codex", "claude-code", "pi", "hermes", "cursor", "opencode", "antigravity"]
+        "enum": ["codex", "claude-code", "pi", "hermes", "cursor", "opencode", "antigravity", "github-copilot"]
       }
     },
     "tags": {

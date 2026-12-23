@@ -145,6 +145,7 @@ const HARNESS_HINTS: Record<HarnessName, string> = {
   cursor: "symlinks .cursor/skills",
   opencode: "native in projects; symlinks ~/.config/opencode/skills globally",
   antigravity: "skills.json + native plugins.json",
+  "github-copilot": "reads .agents/skills natively",
 };
 
 /**

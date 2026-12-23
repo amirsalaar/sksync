@@ -1,6 +1,6 @@
 # sksync
 
-> Sync remote Agent Skills (agentskills.io) and Agent Plugins (agent-plugins.org, v1.0/v1.1) across Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, and Antigravity from one canonical symlink directory (`~/.agents/skills`), without copying files or double-loading skills. MIT.
+> Sync remote Agent Skills (agentskills.io) and Agent Plugins (agent-plugins.org, v1.0/v1.1) across Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, Antigravity, and GitHub Copilot from one canonical symlink directory (`~/.agents/skills`), without copying files or double-loading skills. MIT.
 
 Package (npm): `sksync-cli`
 Command: `sksync`
@@ -13,7 +13,7 @@ If asked to install `sksync`, do only these steps. Tell the user what each comma
 
 Confirm first:
 - Scope: global (`-g`, uses `~/.config/sksync/config.json` and `~/.agents/skills`) or current Git repo only (`-p`, isolated `.sksync.json` and `.agents/skills`).
-- Harnesses (subset of `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`). Note: `hermes` is global only.
+- Harnesses (subset of `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`, `github-copilot`). Note: `hermes` is global only.
 - Bundled skills: `sksync` (core CLI usage), plus optional `skill-audit` (6-point quality/ROI audit) and `migrate-to-sksync` (gated migration of existing messy setups).
 
 1. Check if `sksync` is already installed:

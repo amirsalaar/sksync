@@ -29,6 +29,7 @@ export const PROJECT_HARNESS_CAPABILITIES: Record<
   pi: { supportsProject: true, readsAgentsSkillsNatively: true },
   opencode: { supportsProject: true, readsAgentsSkillsNatively: true },
   antigravity: { supportsProject: true, readsAgentsSkillsNatively: true },
+  "github-copilot": { supportsProject: true, readsAgentsSkillsNatively: true },
   "claude-code": { supportsProject: true, readsAgentsSkillsNatively: false },
   cursor: { supportsProject: true, readsAgentsSkillsNatively: false },
   hermes: { supportsProject: false, readsAgentsSkillsNatively: false },
@@ -686,11 +687,12 @@ export function projectToHarnesses(options: {
       continue;
     }
 
-    if (harness === "pi") {
+    if (harness === "pi" || harness === "github-copilot") {
+      const displayName = harness === "pi" ? "Pi" : "GitHub Copilot";
       results.push({
         harness,
         status: "native",
-        notes: [`Pi reads ${paths.canonicalSkillsDir} natively (${canonicalSkills.size} skills).`],
+        notes: [`${displayName} reads ${paths.canonicalSkillsDir} natively (${canonicalSkills.size} skills).`],
         linkChanges: [],
       });
       continue;
@@ -997,6 +999,9 @@ export function detectInstalledHarnesses(
   if (existsSync(dirname(paths.opencodeSkillsDir))) detected.push("opencode");
   if (existsSync(paths.antigravityDir) || existsSync(paths.antigravityConfigDir)) {
     detected.push("antigravity");
+  }
+  if (commandExists("copilot", env) || existsSync(paths.copilotDir)) {
+    detected.push("github-copilot");
   }
   return detected.length > 0 ? detected : ["codex", "claude-code"];
 }

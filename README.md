@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/amirsalaar/sksync)](https://github.com/amirsalaar/sksync/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Sync remote [Agent Skills](https://agentskills.io/) and [Agent Plugins](https://agent-plugins.org/) (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, and `antigravity` from one symlinked directory (`~/.agents/skills`), without copying files or double-loading skills.
+Sync remote [Agent Skills](https://agentskills.io/) and [Agent Plugins](https://agent-plugins.org/) (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`, and `github-copilot` from one symlinked directory (`~/.agents/skills`), without copying files or double-loading skills.
 
 ## Quickstart (about 1 minute)
 
@@ -64,7 +64,7 @@ Running multiple coding agents usually breaks in four ways:
 
 ![sksync high-level architecture](docs/architecture.svg)
 
-`sksync` shallow-clones each repo once into `~/.local/share/sksync/repos`, pins its commit SHA in `sksync.lock.json`, and symlinks skills into `~/.agents/skills`. Non-symlink folders that collide are backed up before replacement, and unmanaged third-party skills stay alone. Codex, Pi, and OpenCode read `~/.agents/skills` directly. Hermes adds it to `skills.external_dirs` without touching bundled defaults. Antigravity registers it in `~/.gemini/config/skills.json`. Claude Code skips or prunes symlinks already provided by enabled Claude plugins.
+`sksync` shallow-clones each repo once into `~/.local/share/sksync/repos`, pins its commit SHA in `sksync.lock.json`, and symlinks skills into `~/.agents/skills`. Non-symlink folders that collide are backed up before replacement, and unmanaged third-party skills stay alone. Codex, Pi, OpenCode, and GitHub Copilot read `~/.agents/skills` directly. Hermes adds it to `skills.external_dirs` without touching bundled defaults. Antigravity registers it in `~/.gemini/config/skills.json`. Claude Code skips or prunes symlinks already provided by enabled Claude plugins.
 
 ## Bundled skills
 
@@ -101,7 +101,7 @@ Global sync links from the shared repo store into `~/.agents/skills`. Project sc
 
 - Project scope writes `<repo>/.sksync.json`, `<repo>/.sksync.lock.json`, and gitignored `<repo>/.sksync.state.json`.
 - A delimited `# sksync-managed:start/end` block in `<repo>/.gitignore` ignores only managed symlinks. Hand-authored repo skills stay tracked.
-- Claude Code and Cursor get relative links (`../../.agents/skills/<skill>`). Codex, Pi, OpenCode, and Antigravity read `.agents/skills/` directly. Hermes is global only and skipped in projects.
+- Claude Code and Cursor get relative links (`../../.agents/skills/<skill>`). Codex, Pi, OpenCode, Antigravity, and GitHub Copilot read `.agents/skills/` directly. Hermes is global only and skipped in projects.
 - Inside a Git repo without `-p` or `-g`, `init`, `add`, and `remove` prompt `[P/g]` on a TTY and fail in non-interactive shells.
 - `sync`, `update`, `list`, and `doctor` pick project scope automatically when `<repo>/.sksync.json` exists. Pass `-g` to force global.
 

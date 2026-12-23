@@ -23,6 +23,8 @@ export type RuntimePaths = {
   opencodeSkillsDir: string;
   antigravityDir: string;
   antigravityConfigDir: string;
+  copilotDir: string;
+  copilotSkillsDir: string;
 };
 
 export type ProjectPaths = {
@@ -65,6 +67,9 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths
   const piAgentDir = env.PI_CODING_AGENT_DIR?.trim()
     ? resolve(env.PI_CODING_AGENT_DIR)
     : join(home, ".pi", "agent");
+  const copilotDir = env.COPILOT_HOME?.trim()
+    ? resolve(env.COPILOT_HOME)
+    : join(home, ".copilot");
 
   return {
     home,
@@ -86,6 +91,8 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): RuntimePaths
     opencodeSkillsDir: join(configRoot, "opencode", "skills"),
     antigravityDir: join(home, ".gemini", "antigravity"),
     antigravityConfigDir: join(home, ".gemini", "config"),
+    copilotDir,
+    copilotSkillsDir: join(copilotDir, "skills"),
   };
 }
 

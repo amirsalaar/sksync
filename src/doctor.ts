@@ -371,6 +371,7 @@ export function runDoctor(
   scanBrokenSymlinks(paths.cursorSkillsDir, "cursor", issues);
   scanBrokenSymlinks(paths.opencodeSkillsDir, "opencode", issues);
   scanBrokenSymlinks(join(paths.antigravityConfigDir, "skills"), "antigravity", issues);
+  scanBrokenSymlinks(paths.copilotSkillsDir, "github-copilot", issues);
 
   // 2. Scan canonical skills for hygiene (Uber bar: concise descriptions, <500-line body)
   if (existsSync(paths.canonicalSkillsDir)) {
@@ -434,6 +435,36 @@ export function runDoctor(
 
   // 4. Codex plugin vs canonical ~/.agents/skills duplicate check
   scanCodexDuplicatePlugins(paths.codexDir, canonicalNames, issues);
+
+  // 4b. GitHub Copilot installed plugin vs canonical ~/.agents/skills duplicate check
+  const copilotPluginsDir = join(paths.copilotDir, "installed-plugins");
+  if (existsSync(copilotPluginsDir)) {
+    for (const mp of readdirSync(copilotPluginsDir, { withFileTypes: true })) {
+      if (!mp.isDirectory()) continue;
+      const mpDir = join(copilotPluginsDir, mp.name);
+      for (const pl of readdirSync(mpDir, { withFileTypes: true })) {
+        if (!pl.isDirectory()) continue;
+        const plSkillsDir = join(mpDir, pl.name, "skills");
+        if (!existsSync(plSkillsDir)) continue;
+        const dups: string[] = [];
+        for (const sk of readdirSync(plSkillsDir, { withFileTypes: true })) {
+          if (!sk.isDirectory() && !sk.isSymbolicLink()) continue;
+          if (!existsSync(join(plSkillsDir, sk.name, "SKILL.md"))) continue;
+          if (canonicalNames.has(sk.name)) dups.push(sk.name);
+        }
+        if (dups.length > 0) {
+          issues.push({
+            severity: "warn",
+            code: "COPILOT_PLUGIN_DUPLICATE",
+            harness: "github-copilot",
+            path: join(mpDir, pl.name),
+            message: `GitHub Copilot plugin "${pl.name}@${mp.name}" duplicates canonical ~/.agents/skills: ${dups.sort().join(", ")}`,
+            fix: `Run "copilot plugin uninstall ${pl.name}@${mp.name}" (Copilot reads ~/.agents/skills natively).`,
+          });
+        }
+      }
+    }
+  }
 
   // 5. Broken hook binaries in Claude settings.json and Codex hooks.json
   scanBrokenHookPaths(join(paths.claudeDir, "settings.json"), "claude-code", paths.home, issues);

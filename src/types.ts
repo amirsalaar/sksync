@@ -7,7 +7,8 @@ export type HarnessName =
   | "hermes"
   | "cursor"
   | "opencode"
-  | "antigravity";
+  | "antigravity"
+  | "github-copilot";
 
 export const ALL_HARNESSES: readonly HarnessName[] = [
   "codex",
@@ -17,6 +18,7 @@ export const ALL_HARNESSES: readonly HarnessName[] = [
   "cursor",
   "opencode",
   "antigravity",
+  "github-copilot",
 ] as const;
 
 export type NativePluginsConfig = {

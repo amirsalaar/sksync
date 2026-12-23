@@ -1,6 +1,6 @@
 # sksync — Agent Instructions
 
-`sksync` is a lightweight TypeScript CLI (Node.js >= 18 or Bun >= 1.1.0; UI-only runtime deps: `@clack/prompts` and `picocolors`) that syncs remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, and `antigravity` via one canonical `~/.agents/skills` symlink root (and isolated `.agents/skills` per project with `-p`).
+`sksync` is a lightweight TypeScript CLI (Node.js >= 18 or Bun >= 1.1.0; UI-only runtime deps: `@clack/prompts` and `picocolors`) that syncs remote **[Agent Skills](https://agentskills.io/)** and **[Agent Plugins](https://agent-plugins.org/)** (v1.0/v1.1) across `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`, and `github-copilot` via one canonical `~/.agents/skills` symlink root (and isolated `.agents/skills` per project with `-p`).
 
 ## Installing `sksync` (for Coding Agents)
 
