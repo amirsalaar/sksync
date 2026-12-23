@@ -162,15 +162,20 @@ export type ResolutionResult = {
 
 export type LockSourceEntry = {
   repo: string;
-  url: string;
+  /** Remote clone URL; omitted for local directory sources in portable v2 lockfiles. */
+  url?: string;
   ref?: string;
   commit: string;
-  localPath: string;
-  updatedAt: string;
+  /** Sorted POSIX-relative sparse checkout paths (used to derive local checkout paths portably). */
+  sparsePaths?: string[];
+  /** Legacy v1 field: accepted on read for backward compatibility, stripped on write. */
+  localPath?: string;
+  /** Legacy v1 field: omitted in v2 to eliminate cross-machine diff churn. */
+  updatedAt?: string;
 };
 
 export type SksyncLockfile = {
-  version: 1;
+  version: 1 | 2;
   sources: Record<string, LockSourceEntry>;
 };
 

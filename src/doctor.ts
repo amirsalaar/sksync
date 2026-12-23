@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { discoverRepo, parseSkillFrontmatter } from "./discovery";
+import { resolveLockLocalPath } from "./git";
 import { getClaudePluginDeliveredSkills, readCodexPluginState } from "./harnesses";
 import { resolveProjectPaths, type RuntimePaths } from "./paths";
-import type { DoctorIssue, DoctorReport } from "./types";
+import type { DoctorIssue, DoctorReport, LockSourceEntry, SksyncLockfile } from "./types";
 
 /**
  * Validate a marketplace or skills repository for portability and packaging hygiene:
@@ -619,16 +620,28 @@ export function runDoctor(
     }
   }
 
-  // 8b. Portability checks on managed global sources present in the local repo store
+  // 8b. Portability checks on global lockfile and managed global sources present in the local store
   if (existsSync(paths.lockPath)) {
     try {
-      const lock = JSON.parse(readFileSync(paths.lockPath, "utf8")) as {
-        sources?: Record<string, { localPath?: unknown }>;
-      };
-      for (const [alias, rec] of Object.entries(lock.sources ?? {})) {
-        if (typeof rec?.localPath !== "string" || !existsSync(rec.localPath)) continue;
+      const lock = JSON.parse(readFileSync(paths.lockPath, "utf8")) as Partial<SksyncLockfile>;
+      const machinePathRe = /(^|\/)(Users|home)\/|^[A-Za-z]:\\|^file:\/\//i;
+      const nonPortableReasons: string[] = [];
+      if (lock.version === 1) {
+        nonPortableReasons.push("legacy schema version 1");
+      }
+      for (const [alias, rawRec] of Object.entries(lock.sources ?? {})) {
+        const rec = rawRec as LockSourceEntry | undefined;
+        if (!rec || typeof rec.repo !== "string" || typeof rec.commit !== "string") continue;
+        if (typeof rec.localPath === "string") {
+          nonPortableReasons.push(`${alias}: localPath`);
+        }
+        if (machinePathRe.test(rec.repo) || (typeof rec.url === "string" && machinePathRe.test(rec.url))) {
+          nonPortableReasons.push(`${alias}: machine-specific path/URL`);
+        }
+        const resolvedPath = resolveLockLocalPath(rec, paths, { baseDir: dirname(paths.lockPath) });
+        if (!resolvedPath) continue;
         // Skip duplicate skill-hygiene checks already covered on canonical ~/.agents/skills
-        for (const issue of validateMarketplaceRepo(rec.localPath, `source:${alias}`)) {
+        for (const issue of validateMarketplaceRepo(resolvedPath, `source:${alias}`)) {
           if (
             issue.code === "SKILL_ONLY_PLUGIN" ||
             issue.code === "NON_PORTABLE_COMMANDS" ||
@@ -638,6 +651,16 @@ export function runDoctor(
             issues.push(issue);
           }
         }
+      }
+      if (nonPortableReasons.length > 0) {
+        issues.push({
+          severity: "warn",
+          code: "LOCKFILE_NON_PORTABLE",
+          harness: "sksync",
+          path: paths.lockPath,
+          message: `Lockfile contains non-portable machine state (${nonPortableReasons.join(", ")}).`,
+          fix: `Run "sksync sync" to migrate to portable v2 lockfile format.`,
+        });
       }
     } catch {
       // Ignore unreadable lockfile in doctor

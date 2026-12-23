@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import pkg from "../package.json";
 import { existsSync, realpathSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as clack from "@clack/prompts";
 import {
@@ -20,7 +20,12 @@ import {
   shouldPromptHarnesses,
 } from "./prompts";
 import { runDoctor, validateMarketplaceRepo } from "./doctor";
-import { materializeSource, pruneStoreCache } from "./git";
+import {
+  collectLockKeepPaths,
+  isPathInsideRoot,
+  materializeSource,
+  pruneStoreCache,
+} from "./git";
 import {
   collectCanonicalSkillPaths,
   detectInstalledHarnesses,
@@ -325,6 +330,7 @@ export function runSync(
     }
   }
 
+  const activeBaseDir = isProject ? options.projectPaths!.projectRoot : dirname(paths.configPath);
   for (const spec of config.sources) {
     const alias = sourceAliasFor(spec);
     const shouldUpdate = options.update && (!options.onlyAlias || options.onlyAlias === alias);
@@ -332,6 +338,7 @@ export function runSync(
       reposDir: paths.reposDir,
       checkoutsDir: paths.checkoutsDir,
       homeDir: paths.home,
+      baseDir: activeBaseDir,
       update: shouldUpdate,
       offline: options.offline,
       frozenLockfile: options.frozenLockfile,
@@ -369,6 +376,24 @@ export function runSync(
   state.canonicalLinks = canonicalResult.nextManaged;
 
   const warnings = [...resolved.warnings];
+  if (isProject) {
+    for (const spec of config.sources) {
+      const trimmed = spec.repo.trim();
+      if (
+        trimmed.startsWith("/") ||
+        trimmed.startsWith("~/") ||
+        trimmed.startsWith("./") ||
+        trimmed.startsWith("../") ||
+        trimmed === "." ||
+        trimmed === ".." ||
+        trimmed.startsWith("file://")
+      ) {
+        warnings.push(
+          `Source "${sourceAliasFor(spec)}" uses a local or file:// path ("${spec.repo}"); .sksync.lock.json will not work on other machines.`,
+        );
+      }
+    }
+  }
   let harnessResults;
   let gitignoreUpdated = false;
 
@@ -886,23 +911,74 @@ export async function main(
 
   if (parsed.command === "prune" || parsed.command === "gc") {
     const keepLocalPaths = new Set<string>();
-    const globalLock = loadLockfile(paths.lockPath);
-    for (const rec of Object.values(globalLock.sources)) {
-      if (rec?.localPath) keepLocalPaths.add(rec.localPath);
-    }
-
+    const keepPrefixes = new Set<string>();
     const globalState = loadState(paths.statePath);
+
+    const protectLock = (
+      lock: ReturnType<typeof loadLockfile>,
+      baseDir: string,
+      sparseByAlias?: ReadonlyMap<string, readonly string[]>,
+    ): void => {
+      for (const [alias, rec] of Object.entries(lock.sources)) {
+        if (!rec) continue;
+        const collected = collectLockKeepPaths(rec, paths, {
+          baseDir,
+          fallbackSparsePaths: sparseByAlias?.get(alias),
+        });
+        for (const p of collected.keepPaths) keepLocalPaths.add(p);
+        for (const pref of collected.keepPrefixes) keepPrefixes.add(pref);
+      }
+    };
+
+    const protectStateLinks = (st: ReturnType<typeof loadState>): void => {
+      for (const rec of Object.values(st.canonicalLinks)) {
+        if (rec?.target && isPathInsideRoot(rec.target, paths.dataDir)) {
+          keepLocalPaths.add(resolve(rec.target));
+        }
+      }
+    };
+
+    // Protect live symlink targets in global state and derived store paths from global lockfile
+    protectStateLinks(globalState);
+    const globalSparse = new Map<string, readonly string[]>();
+    if (existsSync(paths.configPath)) {
+      try {
+        for (const spec of loadConfig(paths.configPath).sources) {
+          if (spec.sparsePaths?.length) globalSparse.set(sourceAliasFor(spec), spec.sparsePaths);
+        }
+      } catch {
+        // Ignore unreadable config during prune
+      }
+    }
+    protectLock(loadLockfile(paths.lockPath), dirname(paths.lockPath), globalSparse);
+
     const keptProjects: string[] = [];
     const droppedProjects: string[] = [];
     for (const projRoot of globalState.knownProjects ?? []) {
       const projLockPath = resolve(projRoot, ".sksync.lock.json");
       if (existsSync(projLockPath)) {
         keptProjects.push(projRoot);
-        try {
-          const projLock = loadLockfile(projLockPath);
-          for (const rec of Object.values(projLock.sources)) {
-            if (rec?.localPath) keepLocalPaths.add(rec.localPath);
+        const projSparse = new Map<string, readonly string[]>();
+        const projConfigPath = resolve(projRoot, ".sksync.json");
+        if (existsSync(projConfigPath)) {
+          try {
+            for (const spec of loadConfig(projConfigPath).sources) {
+              if (spec.sparsePaths?.length) projSparse.set(sourceAliasFor(spec), spec.sparsePaths);
+            }
+          } catch {
+            // Ignore unreadable project config during prune
           }
+        }
+        const projStatePath = resolve(projRoot, ".sksync.state.json");
+        if (existsSync(projStatePath)) {
+          try {
+            protectStateLinks(loadState(projStatePath));
+          } catch {
+            // Ignore unreadable project state during prune
+          }
+        }
+        try {
+          protectLock(loadLockfile(projLockPath), projRoot, projSparse);
         } catch {
           // Keep project registered even if lockfile temporarily invalid
         }
@@ -915,6 +991,7 @@ export async function main(
       reposDir: paths.reposDir,
       checkoutsDir: paths.checkoutsDir,
       keepLocalPaths,
+      keepPrefixes,
       dryRun,
     });
     if (!dryRun && droppedProjects.length > 0) {

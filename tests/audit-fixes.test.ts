@@ -60,7 +60,9 @@ describe("audit fixes regression tests", () => {
       process.chdir(repo);
       const norm = normalizeRepo(".", repo);
       expect(norm.kind).toBe("local");
-      expect(norm.url).toBe(realpathSync(repo));
+      if (norm.kind === "local") {
+        expect(norm.localPath).toBe(realpathSync(repo));
+      }
     } finally {
       process.chdir(prevCwd);
     }

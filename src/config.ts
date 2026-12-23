@@ -157,7 +157,7 @@ export function saveConfig(configPath: string, config: SksyncConfig): void {
 
 export function loadLockfile(lockPath: string): SksyncLockfile {
   if (!existsSync(lockPath)) {
-    return { version: 1, sources: {} };
+    return { version: 2, sources: {} };
   }
   let raw: unknown;
   try {
@@ -167,15 +167,42 @@ export function loadLockfile(lockPath: string): SksyncLockfile {
       `Invalid JSON in lockfile ${lockPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.sources)) {
+  if (!isRecord(raw) || (raw.version !== 1 && raw.version !== 2) || !isRecord(raw.sources)) {
     throw new Error(`Invalid lockfile at ${lockPath}`);
   }
   return raw as SksyncLockfile;
 }
 
+function normalizeLockSparsePaths(paths: unknown): string[] | undefined {
+  if (!isStringArray(paths) || paths.length === 0) return undefined;
+  const cleaned = [
+    ...new Set(
+      paths
+        .map((p) => p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""))
+        .filter((p) => p.length > 0),
+    ),
+  ].sort();
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export function saveLockfile(lockPath: string, lock: SksyncLockfile): void {
+  const portableSources: Record<string, SksyncLockfile["sources"][string]> = {};
+  for (const alias of Object.keys(lock.sources).sort()) {
+    const entry = lock.sources[alias];
+    if (!entry) continue;
+    const normalized: SksyncLockfile["sources"][string] = {
+      repo: entry.repo,
+      ...(entry.url ? { url: entry.url } : {}),
+      ...(entry.ref ? { ref: entry.ref } : {}),
+      commit: entry.commit,
+    };
+    const sparse = normalizeLockSparsePaths(entry.sparsePaths);
+    if (sparse) normalized.sparsePaths = sparse;
+    portableSources[alias] = normalized;
+  }
+  const portable: SksyncLockfile = { version: 2, sources: portableSources };
   mkdirSync(dirname(lockPath), { recursive: true });
-  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, "utf8");
+  writeFileSync(lockPath, `${JSON.stringify(portable, null, 2)}\n`, "utf8");
 }
 
 export function loadState(statePath: string): SksyncState {
