@@ -104,6 +104,46 @@ describe("discoverRepo", () => {
     expect(discovered.standaloneSkills.map((s) => s.name)).toEqual(["gog", "gog-gmail"]);
   });
 
+  test("prefers top-level published skills over internal .agents/skills/ (archify pattern)", () => {
+    const repo = makeTmp();
+    mkdirSync(join(repo, ".agents/skills/internal-review"), { recursive: true });
+    mkdirSync(join(repo, ".agents/skills/internal-tuning"), { recursive: true });
+    mkdirSync(join(repo, "pub-a"), { recursive: true });
+    mkdirSync(join(repo, "pub-b"), { recursive: true });
+
+    writeFileSync(
+      join(repo, ".agents/skills/internal-review/SKILL.md"),
+      "---\nname: internal-review\ndescription: Repo-internal review skill.\n---\n",
+    );
+    writeFileSync(
+      join(repo, ".agents/skills/internal-tuning/SKILL.md"),
+      "---\nname: internal-tuning\ndescription: Repo-internal tuning skill.\n---\n",
+    );
+    writeFileSync(
+      join(repo, "pub-a/SKILL.md"),
+      "---\nname: pub-a\ndescription: Published skill A.\n---\n",
+    );
+    writeFileSync(
+      join(repo, "pub-b/SKILL.md"),
+      "---\nname: pub-b\ndescription: Published skill B.\n---\n",
+    );
+
+    const discovered = discoverRepo(repo);
+    expect(discovered.standaloneSkills.map((s) => s.name)).toEqual(["pub-a", "pub-b"]);
+  });
+
+  test("falls back to .agents/skills/ only when no manifest, skills/, root, or top-level skills exist", () => {
+    const repo = makeTmp();
+    mkdirSync(join(repo, ".agents/skills/repo-only"), { recursive: true });
+    writeFileSync(
+      join(repo, ".agents/skills/repo-only/SKILL.md"),
+      "---\nname: repo-only\ndescription: Only skill in .agents/skills.\n---\n",
+    );
+
+    const discovered = discoverRepo(repo);
+    expect(discovered.standaloneSkills.map((s) => s.name)).toEqual(["repo-only"]);
+  });
+
   test("discovers sksync's bundled skills under skills/ with lean metadata", () => {
     const discovered = discoverRepo(join(import.meta.dir, ".."));
     const selfSkill = discovered.standaloneSkills.find((s) => s.name === "sksync");

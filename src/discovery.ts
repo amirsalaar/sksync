@@ -306,6 +306,8 @@ export function discoverRepo(repoRoot: string): DiscoveredRepo {
     if (!standaloneMap.has(skill.name)) standaloneMap.set(skill.name, skill);
   };
 
+  // Priority order (matches `npx skills` and avoids treating repo-internal `.agents/skills/` as published skills):
+  // 1. Explicit `catalog.skills` manifest entries and standard `skills/` directory
   if (catalog && Array.isArray(catalog.skills)) {
     for (const entry of catalog.skills) {
       if (!isRecord(entry) || typeof entry.path !== "string") continue;
@@ -324,13 +326,11 @@ export function discoverRepo(repoRoot: string): DiscoveredRepo {
     }
   }
 
-  for (const candidateRoot of [join(root, "skills"), join(root, ".agents", "skills")]) {
-    for (const s of scanSkillsDirectory(root, candidateRoot, null)) {
-      addStandalone(s);
-    }
+  for (const s of scanSkillsDirectory(root, join(root, "skills"), null)) {
+    addStandalone(s);
   }
 
-  // Root-level single-skill repo (only when no plugins or subdirectories already found skills)
+  // 2. Root-level single-skill repo (only when no plugins or `skills/` already found)
   if (
     plugins.length === 0 &&
     standaloneMap.size === 0 &&
@@ -347,9 +347,17 @@ export function discoverRepo(repoRoot: string): DiscoveredRepo {
     });
   }
 
-  // Plain multi-skill repo with top-level <skill>/SKILL.md (like emilkowalski/skills or openclaw/gogcli)
+  // 3. Top-level <skill>/SKILL.md (e.g. archify, emilkowalski/skills, openclaw/gogcli)
   if (plugins.length === 0 && standaloneMap.size === 0) {
     for (const s of scanSkillsDirectory(root, root, null)) {
+      addStandalone(s);
+    }
+  }
+
+  // 4. Fallback: `.agents/skills/` ONLY when no published manifest, `skills/`, root `SKILL.md`,
+  //    or top-level `<skill>/SKILL.md` exist (otherwise `.agents/skills/` is typically repo-internal dev skills).
+  if (plugins.length === 0 && standaloneMap.size === 0) {
+    for (const s of scanSkillsDirectory(root, join(root, ".agents", "skills"), null)) {
       addStandalone(s);
     }
   }
