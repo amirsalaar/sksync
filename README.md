@@ -43,7 +43,7 @@ The npm package is `sksync-cli`. The installed command is `sksync`. Requires Nod
 
 Paste this into Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, or Antigravity:
 
-> Install `sksync` globally (`npm install -g sksync-cli` or `bun add -g github:amirsalaar/sksync`, then check `sksync --version`). Run `sksync init`, run `sksync add amirsalaar/sksync`, and finish with `sksync doctor`.
+> Install `sksync` for me by reading https://raw.githubusercontent.com/amirsalaar/sksync/main/llms.txt
 
 To install only the skills without the CLI:
 

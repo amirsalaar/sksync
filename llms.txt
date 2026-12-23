@@ -1,0 +1,54 @@
+# sksync
+
+> Sync remote Agent Skills (agentskills.io) and Agent Plugins (agent-plugins.org, v1.0/v1.1) across Claude Code, Codex, Pi, Hermes, Cursor, OpenCode, and Antigravity from one canonical symlink directory (`~/.agents/skills`), without copying files or double-loading skills. MIT.
+
+Package (npm): `sksync-cli`
+Command: `sksync`
+Repository: https://github.com/amirsalaar/sksync
+Releases: https://github.com/amirsalaar/sksync/releases
+
+## Install for the user
+
+If asked to install `sksync`, do only these steps. Tell the user what each command runs, and confirm scope and harnesses before making changes. Do not add unrelated repos, remove existing skills, or edit harness secrets.
+
+Confirm first:
+- Scope: global (`-g`, uses `~/.config/sksync/config.json` and `~/.agents/skills`) or current Git repo only (`-p`, isolated `.sksync.json` and `.agents/skills`).
+- Harnesses (subset of `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`). Note: `hermes` is global only.
+- Bundled skills: `sksync` (core CLI usage), plus optional `skill-audit` (6-point quality/ROI audit) and `migrate-to-sksync` (gated migration of existing messy setups).
+
+1. Check if `sksync` is already installed:
+
+   `command -v sksync && sksync --version`
+
+   If missing, install globally via npm (Node.js >= 18) or Bun (>= 1.1.0), then verify:
+
+   `npm install -g sksync-cli && sksync --version`
+   (or: `bun add -g github:amirsalaar/sksync && sksync --version`)
+
+   If already installed on an older version, update with `sksync self-update`.
+
+2. Initialize with explicit scope and harnesses (non-interactive safe):
+
+   `sksync init -g --harnesses <h1,h2,...>`
+   (Use `-p` instead of `-g` for a repo-only setup. If a config already exists, stop and keep it rather than passing `--force`.)
+
+3. Install the selected bundled skill(s) (preview with `--dry-run` first if the machine already has manual skills):
+
+   `sksync add amirsalaar/sksync -g --skill sksync --dry-run`
+   `sksync add amirsalaar/sksync -g --skill sksync`
+
+   Add `--skill skill-audit` and/or `--skill migrate-to-sksync` only if confirmed. Use `-p` instead of `-g` for project scope.
+
+4. Verify every selected harness:
+
+   `sksync doctor`
+
+   Report installed version, scope, active harnesses, added skills, and any `doctor` errors or warnings. If existing skills across harnesses need to be migrated, offer to run the `migrate-to-sksync` skill next.
+
+If only asked to install, stop here.
+
+## Documentation
+
+- [README](https://github.com/amirsalaar/sksync#readme): Quickstart, commands, global vs. project scope, and native plugin deduplication.
+- [AGENTS.md](https://github.com/amirsalaar/sksync/blob/main/AGENTS.md): Repository layout and contributor verification commands.
+- [Config schema](https://raw.githubusercontent.com/amirsalaar/sksync/main/schemas/config.schema.json): JSON Schema for `config.json` and `.sksync.json`.
