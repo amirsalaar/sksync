@@ -43,7 +43,7 @@ src/
   update.ts      # Cached, fail-silent GitHub/npm update check and safe self-update (Bun, npm, pnpm) with rollback
 skills/
   sksync/             # Bundled Agent Skill for installing and operating sksync
-  skill-audit/        # Optional Agent Skill for auditing skill quality, currency, safety, and prompt-budget ROI
+  skill-audit/        # Optional Agent Skill for fleet sweeps (budget/duplicates/usage) and 6-point quality/safety audits
   migrate-to-sksync/  # Optional Agent Skill for safely migrating existing multi-harness setups into sksync
 schemas/         # JSON Schema for config.json and .sksync.json
 tests/           # Unit + isolated-HOME end-to-end tests

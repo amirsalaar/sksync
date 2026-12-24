@@ -14,7 +14,7 @@ If asked to install `sksync`, do only these steps. Tell the user what each comma
 Confirm first:
 - Scope: global (`-g`, uses `~/.config/sksync/config.json` and `~/.agents/skills`) or current Git repo only (`-p`, isolated `.sksync.json` and `.agents/skills`).
 - Harnesses (subset of `codex`, `claude-code`, `pi`, `hermes`, `cursor`, `opencode`, `antigravity`, `github-copilot`). Note: `hermes` is global only.
-- Bundled skills: `sksync` (core CLI usage), plus optional `skill-audit` (6-point quality/ROI audit) and `migrate-to-sksync` (gated migration of existing messy setups).
+- Bundled skills: `sksync` (core CLI usage), plus optional `skill-audit` (fleet budget/duplicate/usage sweep + 6-point quality/ROI review) and `migrate-to-sksync` (gated migration of existing messy setups).
 
 1. Check if `sksync` is already installed:
 

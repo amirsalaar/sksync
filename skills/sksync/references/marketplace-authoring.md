@@ -30,7 +30,7 @@ Declare optional named bundles inside `catalog/marketplace.json` (or `catalog/pr
     "dev": {
       "description": "Engineering workflows and agents",
       "plugins": ["acme-dev-plugin", "llm-wiki"],
-      "skills": ["skill-cleaner"],
+      "skills": ["skill-audit"],
       "exclude": ["deprecated-skill"],
       "claudePlugins": ["acme-dev-plugin", "llm-wiki"],
       "antigravityPlugins": ["acme-dev-plugin"],

@@ -71,7 +71,7 @@ Running multiple coding agents usually breaks in four ways:
 Select individual skills with `--skill <name>`:
 
 - `sksync`: install, configure, sync, and troubleshoot `sksync`.
-- `skill-audit` (optional): 6-point check for fluff, outdated patterns, broken scripts, security issues, and prompt-budget cost.
+- `skill-audit` (optional): two-mode skill audit — fleet sweep (prompt budget, duplicates, usage logs, roots) and 6-point qualitative review (fluff, currency, scripts, security, ROI).
 - `migrate-to-sksync` (optional): gated inventory, diff, backup, approval, and rollback workflow for moving an existing setup into `sksync`.
 
 ## Commands

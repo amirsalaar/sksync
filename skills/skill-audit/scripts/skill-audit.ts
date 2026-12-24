@@ -352,7 +352,7 @@ function livePrompt(): LivePrompt | null {
     if (!json) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(
-        `skill-cleaner: live Codex inventory unavailable (${message}); using filesystem scan`,
+        `skill-audit: live Codex inventory unavailable (${message}); using filesystem scan`,
       );
     }
     return null;
@@ -1379,7 +1379,7 @@ function render(
   );
   const budget = skillBudget(considered, liveMetadataOverhead(live));
   const lines: string[] = [];
-  lines.push("# Skill Cleaner Report", "");
+  lines.push("# Skill Audit Report", "");
   lines.push(`generated: ${new Date().toISOString()}`);
   lines.push(`months: ${months}`);
   lines.push(
@@ -1512,7 +1512,7 @@ function render(
 function main(): void {
   if (rootOnly && extraRoots.length === 0) {
     console.error(
-      "skill-cleaner: --root-only requires at least one --root <path>",
+      "skill-audit: --root-only requires at least one --root <path>",
     );
     process.exitCode = 2;
     return;
