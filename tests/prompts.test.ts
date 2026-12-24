@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { discoverRepo } from "../src/discovery";
 import {
+  buildAddModeOptions,
   buildSelectableItems,
+  defaultProfileInitialValues,
   detectNativePluginPrompts,
   shouldPromptAdd,
   shouldPromptHarnesses,
@@ -176,5 +182,35 @@ describe("interactive add prompt helpers", () => {
         isStdoutTTY: true,
       }),
     ).toBe(false);
+  });
+
+  test("lists Choose profile(s) first when profiles exist (including catalog/profiles.json) and pre-selects default", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sksync-prof-"));
+    try {
+      mkdirSync(join(dir, "catalog"), { recursive: true });
+      mkdirSync(join(dir, "skills/a"), { recursive: true });
+      mkdirSync(join(dir, "skills/b"), { recursive: true });
+      writeFileSync(join(dir, "skills/a/SKILL.md"), "---\nname: a\ndescription: A.\n---\n");
+      writeFileSync(join(dir, "skills/b/SKILL.md"), "---\nname: b\ndescription: B.\n---\n");
+      writeFileSync(
+        join(dir, "catalog/profiles.json"),
+        JSON.stringify({
+          full: { skills: ["a", "b"] },
+          default: { skills: ["a"] },
+        }),
+      );
+
+      const discovered = discoverRepo(dir);
+      const optsWithProfiles = buildAddModeOptions(discovered, 2, 2);
+      expect(optsWithProfiles.map((o) => o.value)).toEqual(["profiles", "all", "pick"]);
+      expect(defaultProfileInitialValues(Object.keys(discovered.profiles))).toEqual(["default"]);
+
+      const noProfiles = { ...discovered, profiles: {} };
+      const optsWithoutProfiles = buildAddModeOptions(noProfiles, 2, 2);
+      expect(optsWithoutProfiles.map((o) => o.value)).toEqual(["all", "pick"]);
+      expect(defaultProfileInitialValues(["core", "authoring"])).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

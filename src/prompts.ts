@@ -181,6 +181,39 @@ export async function promptHarnesses(options: {
   return picked;
 }
 
+export function buildAddModeOptions(
+  discovered: DiscoveredRepo,
+  totalSkills: number,
+  itemCount: number,
+): Array<{ value: string; label: string; hint?: string }> {
+  const profileNames = Object.keys(discovered.profiles);
+  const modeOptions: Array<{ value: string; label: string; hint?: string }> = [];
+  if (profileNames.length > 0) {
+    modeOptions.push({
+      value: "profiles",
+      label: "Choose profile(s)",
+      hint: profileNames.join(", "),
+    });
+  }
+  modeOptions.push({
+    value: "all",
+    label: `All skills (${totalSkills})`,
+    hint: "symlink into .agents/skills",
+  });
+  if (itemCount > 1) {
+    modeOptions.push({
+      value: "pick",
+      label: "Pick specific plugins / skills",
+      hint: "interactive checklist",
+    });
+  }
+  return modeOptions;
+}
+
+export function defaultProfileInitialValues(profileNames: readonly string[]): string[] | undefined {
+  return profileNames.includes("default") ? ["default"] : undefined;
+}
+
 /**
  * Interactive picker for `sksync add`. Returns updated SourceSpec, or null if user cancelled.
  */
@@ -215,23 +248,7 @@ export async function promptAddSelection(options: {
   if (profileNames.length === 0 && items.length <= 1) {
     p.log.info(`Selected all skills (${totalSkills}).`);
   } else {
-    const modeOptions: Array<{ value: string; label: string; hint?: string }> = [
-      { value: "all", label: `All skills (${totalSkills})`, hint: "symlink into .agents/skills" },
-    ];
-    if (profileNames.length > 0) {
-      modeOptions.push({
-        value: "profiles",
-        label: "Choose profile(s)",
-        hint: profileNames.join(", "),
-      });
-    }
-    if (items.length > 1) {
-      modeOptions.push({
-        value: "pick",
-        label: "Pick specific plugins / skills",
-        hint: "interactive checklist",
-      });
-    }
+    const modeOptions = buildAddModeOptions(discovered, totalSkills, items.length);
 
     const mode = await p.select({
       message: "What do you want to install?",
@@ -256,6 +273,7 @@ export async function promptAddSelection(options: {
             hint: prof?.description ?? (parts.length > 0 ? parts.join(", ") : undefined),
           };
         }),
+        initialValues: defaultProfileInitialValues(profileNames),
         required: true,
       });
       if (p.isCancel(pickedProfiles)) {
