@@ -52,7 +52,14 @@ export function shouldCheckForUpdates(options: {
   isStderrTTY?: boolean;
 }): boolean {
   const { command, flags, env } = options;
-  if (command === "self-update" || command === "help") return false;
+  if (
+    command === "self-update" ||
+    command === "help" ||
+    command === "completion" ||
+    command === "__complete"
+  ) {
+    return false;
+  }
   if (flags.has("--help") || flags.has("--version") || flags.has("--json") || flags.has("--offline")) {
     return false;
   }
