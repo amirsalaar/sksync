@@ -20,9 +20,16 @@ describe("shell completions", () => {
       expect(script).toContain("__complete aliases");
     }
 
-    // Syntax check generated scripts with local shells
-    execFileSync("zsh", ["-n"], { input: renderCompletion("zsh") });
+    // Syntax check generated scripts with available local shells
     execFileSync("bash", ["-n"], { input: renderCompletion("bash") });
+    for (const shell of ["zsh", "fish"] as const) {
+      try {
+        execFileSync(shell, ["--version"], { stdio: "ignore" });
+      } catch {
+        continue;
+      }
+      execFileSync(shell, ["-n"], { input: renderCompletion(shell) });
+    }
   });
 
   test("skips update checks for completion and __complete", () => {
