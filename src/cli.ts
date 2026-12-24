@@ -12,7 +12,6 @@ import {
   saveLockfile,
   saveState,
 } from "./config";
-import { isCompletionShell, renderCompletion } from "./completions";
 import { discoverRepo } from "./discovery";
 import {
   promptAddSelection,
@@ -74,7 +73,6 @@ Commands:
   doctor [--strict] [--json] Audit duplicates, broken symlinks/hooks, stale caches, portability, budget
   validate [path] [--strict] Validate a marketplace or skills repo (no skill-only plugins, no commands/, etc.)
   prune [--dry-run] [--json] Remove orphaned repos/ and stale checkouts/ not used by global or known projects
-  completion <zsh|bash|fish> Print shell tab-completion script
   self-update [--ref <ref>]  Update global sksync to the latest release (Bun, npm, pnpm)
 
 Scope Options:
@@ -1028,39 +1026,6 @@ export async function main(
       }
       for (const p of result.removedCheckouts) console.log(`  - checkout: ${p}`);
       for (const r of result.removedRepos) console.log(`  - repo: ${r}`);
-    }
-    return 0;
-  }
-
-  if (parsed.command === "completion") {
-    const shell = parsed.positionals[0] ?? "";
-    if (!isCompletionShell(shell)) {
-      throw new Error(`Usage: sksync completion <zsh|bash|fish>`);
-    }
-    process.stdout.write(renderCompletion(shell));
-    return 0;
-  }
-
-  if (parsed.command === "__complete") {
-    const topic = parsed.positionals[0] ?? "";
-    if (topic === "aliases") {
-      try {
-        const projRoot = findProjectManifest(cwd, paths.home, env);
-        const useProject =
-          parsed.flags.has("--project") ||
-          (!parsed.flags.has("--global") && Boolean(projRoot));
-        const configFile = useProject && projRoot
-          ? resolveProjectPaths(projRoot).configPath
-          : paths.configPath;
-        if (configFile && existsSync(configFile)) {
-          const cfg = loadConfig(configFile);
-          for (const spec of cfg.sources) {
-            console.log(sourceAliasFor(spec));
-          }
-        }
-      } catch {
-        // Silent in completion helper
-      }
     }
     return 0;
   }
